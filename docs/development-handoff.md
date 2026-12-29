@@ -1,10 +1,10 @@
 # 开发交接：在其他电脑继续
 
-更新于 2026-12-29。按[第 4 节](#4-在其他电脑取得项目)取得项目后，参照 [Unity 场景入口](../Unity/README.md) 打开工程，按[多窗口交接](team.md)恢复 PM 和四个设计窗口。
+更新于 2026-12-29。按[第 4 节](#4-在其他电脑取得项目)取得项目后，参照 [Unity 场景入口](../Unity/README.md) 打开工程，按[多窗口交接](team.md)恢复 PM、四个设计窗口及 05 程序。
 
 ## 1. 当前状态
 
-- **当前任务**　先验证战斗玩法，剧情改写随后进行。已建立 Unity 2022.3.62f2 工程并验证战斗场景入口。三人战斗尚未开发，费用、抽牌、卡组张数和成长规则仍待讨论。
+- **当前任务**　从 [Unity 试玩与回归步骤](../Unity/README.md)接续「失律司钟人」。用户认可当前战斗设计的整体方向。选牌时左侧显示出手角色立绘，瞄准时保持全场机位，确认后跟拍，动作结束保留站位。测试用角色、牌组和数值可调整，剧情暂未接入。
 - **剧情依据**：[美梦篇主线大纲](<《憨之轨迹》· 主线剧情大纲·美梦篇.md>)。新版序章中追击满穗的是梦境守卫，不沿用旧版净化卫兵的情节。剧情信物与角色卡的关系尚未确定。
 - **旧版实现**　[完整 HTML 序章](../prototypes/hanser-prologue/README.md)与[单文件试玩](../憨之轨迹-序章试玩.html)保留旧剧情、首战引导和两场 1V1。下文第 5～7 节的 HTML 测试和 D3-05 反馈仅适用于旧版。
 
@@ -27,7 +27,7 @@
 
 1. 先按用户最新指示，读[项目首页](../README.md)的当前进度和[玩法共识](card-battle-design.md)。区分已确定方向、备选方案和待定问题。
 2. 需要核对剧情时，读[美梦篇主线大纲](<《憨之轨迹》· 主线剧情大纲·美梦篇.md>)。旧[序章话本](<《憨之轨迹》· 序章·归来.md>)及[开场 Demo 设计](opening-demo-design.md)用来理解历史实现。
-3. 需要运行或维护试玩时，再读[序章说明](../prototypes/hanser-prologue/README.md)、[验证记录](../prototypes/hanser-prologue/VERIFICATION.md)和[1V1 交接](hanser-duel-handoff.md)。[旧六边形玩法](gameplay-summary.md)与旧版 1V1 都不作为新战斗规则。
+3. 开发当前战斗时先读 [Unity 试玩说明](../Unity/README.md)。需要运行或维护旧版 HTML 时，再读[序章说明](../prototypes/hanser-prologue/README.md)、[验证记录](../prototypes/hanser-prologue/VERIFICATION.md)和[1V1 交接](hanser-duel-handoff.md)。[旧六边形玩法](gameplay-summary.md)与旧版 1V1 都不作为新战斗规则。
 4. [开发任务规划](development-plan.md)保留旧阶段编号和验收记录。旧文档中的“当前”“下一项”只对应各自的记录日期。
 
 ## 3. 旧版 1V1 原型的规则与实现边界
