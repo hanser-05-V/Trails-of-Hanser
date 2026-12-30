@@ -7,13 +7,13 @@ namespace Hanser.Battle
     public sealed partial class EclipseTrial
     {
         static readonly Color White = Hex(0xfff9eb), Gold = Hex(0xf8d899), Muted = Hex(0xb3c5df),
-            Ink = Hex(0x091327), Night = Hex(0x040919), Amber = Hex(0xffb35b),
+            Ink = Hex(0x221f46), Night = Hex(0x110e29), Amber = Hex(0xffb35b),
             Ice = Hex(0x8be9ff), Red = Hex(0xff6477), Green = Hex(0x76ffcb);
-        static readonly Color[] Tones =
+        readonly Color[] Tones =
         {
             Hex(0x68f4d7), Hex(0xff956b), Hex(0x9eaeff), Hex(0xff647b), Hex(0xffb167), Hex(0xffb167)
         };
-        static readonly Color[] Bases = { Hex(0x0d4d51), Hex(0x7c2931), Hex(0x343774) };
+        readonly Color[] Bases = { Hex(0x0d4d51), Hex(0x7c2931), Hex(0x343774) };
         static Color Hex(uint rgb) => new Color(((rgb >> 16) & 255) / 255f,
             ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f);
         static Color A(Color c, float alpha) { c.a *= Mathf.Clamp01(alpha); return c; }
@@ -29,8 +29,8 @@ namespace Hanser.Battle
         static Vector2 Dir(float rad) => V(Mathf.Cos(rad), Mathf.Sin(rad));
         static readonly Rect Canvas = new Rect(0, 0, W, H);
         readonly List<Object> owned = new List<Object>();
-        readonly Texture2D[] art = new Texture2D[6];
-        Texture2D arena, field, deck, trinity, bloom, disc, ring, rim, slash, fadeDown, fadeUp, fadeSide, dust;
+        readonly Sprite[] heroes=new Sprite[12], monsters=new Sprite[5], adds=new Sprite[5];
+        Texture2D field, bloom, disc, ring, rim, slash, fadeDown, fadeUp, fadeSide, dust;
         Font chinese, display;
         GUIStyle caption;
         float scale, alpha = 1;
@@ -60,10 +60,16 @@ namespace Hanser.Battle
         }
         void SetupArt()
         {
-            arena = LoadInk("arena"); field = LoadInk("field"); deck = LoadInk("cards"); trinity = LoadInk("trinity");
-            string[] names = { "sword", "bow", "star", "boss", "shard" };
-            for (int i = 0; i < 5; i++) art[i] = LoadInk(names[i]);
-            art[5] = art[4];
+            field=LoadInk("field");
+            Texture2D beasts=LoadInk("tideSentinels"), minions=LoadInk("tideFamiliars");
+            for(int k=0;k<4;k++)
+            {
+                int stage=k==0 ? 0:k+1;
+                monsters[stage]=Cell(beasts,k);
+                adds[stage]=Cell(minions,k);
+            }
+            SetupTides();
+            portraitShade=Pattern(180,176,(x,y)=>S((y+1)*.92f)*(1-S((x+.04f)*1.01f)));
             chinese = Own(Font.CreateDynamicFontFromOSFont(new[] {
                "Microsoft YaHei", "Microsoft YaHei UI", "DengXian", "SimHei",
                "PingFang SC", "Noto Sans CJK SC", "Arial" }, 24));
@@ -105,10 +111,32 @@ namespace Hanser.Battle
             GUI.color = A(color, alpha);
             GUI.DrawTextureWithTexCoords(Px(r), t, R(x, 1-y-height, width, height));
         }
-        void Portrait(int id, Rect r, Color tint, float left = .23f)
+        Sprite Cell(Texture2D sheet,int id,int rows=2)
         {
-            const float ht = .304f;
-            Crop(trinity,r,left,id / 3f + .015f,ht*r.width/r.height,ht,tint);
+            float w=sheet.width*.5f,h=(float)sheet.height/rows;
+            var tile=R(w*(id%2),h*(rows-1-id/2),w,h);
+            return Own(Sprite.Create(sheet,Pad(tile,-1.5f),V(.5f,0),100,0,SpriteMeshType.FullRect));
+        }
+        void Stamp(Sprite item, Rect r, Color tint, float fraction=1, float y=0)
+        {
+            var sheet=item.texture;
+            Rect src=item.rect;
+            float ratio=(r.width/r.height)/(src.width/src.height);
+            float width=Mathf.Min(1,fraction*ratio);
+            float height=width/ratio;
+            float u=(src.x+src.width*(1-width)*.5f)/sheet.width;
+            float v=1-(src.yMax-y*src.height)/sheet.height;
+            Crop(sheet,r,u,v,src.width*width/sheet.width,src.height*height/sheet.height,tint);
+        }
+        void Portrait(int id,Rect r,Color tint)
+        {
+            Stamp(heroes[b.team[id]],r,tint,.68f,.035f);
+        }
+        void Soft(Rect box, Color color, float radius=15)
+        {
+            GUI.color=Color.white;
+            GUI.DrawTexture(Px(box),Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,
+                A(color,alpha),0,radius*scale);
         }
         void Box(Rect r, Color c) => Tex(Texture2D.whiteTexture,r,c);
         void Glow(Vector2 p, float size, Color c) => Tex(bloom,Mid(p.x,p.y,size,size),c);
@@ -215,6 +243,8 @@ namespace Hanser.Battle
             Color colour = GUI.color;
             alpha = 1;
             if (page == Page.Title) Title();
+            else if(page==Page.Lobby) RosterUI();
+            else if(page==Page.Reward) RewardsUI();
             else
             {
                 WorldEffects();

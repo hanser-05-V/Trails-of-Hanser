@@ -4,7 +4,10 @@ namespace Hanser.Battle
 {
     public sealed partial class EclipseTrial
     {
-        static readonly Rect StartBox=R(125,631,298,76), GuideBox=R(446,631,205,76);
+        static readonly Rect StartBox=R(78,527,278,72), GuideBox=R(1161,29,169,47);
+        static readonly Rect VariationBox=R(1326,417,242,82);
+        static readonly Rect PileBox=R(1279,570,277,38);
+        static readonly Rect ExchangeBox=R(1276,715,281,56);
         static readonly Rect PaceBox=R(1256,29,84,47), SoundBox=R(1350,29,102,47),
             HelpBox=R(1462,29,52,47), PauseBox=R(1524,29,52,47);
         static readonly Rect EndBox=R(1276,793,281,76), ApplyBox=R(1276,714,281,60);
@@ -37,7 +40,33 @@ namespace Hanser.Battle
             return candidate;
         }
         bool OnGround(Vector2 p) => p.y>101 && p.y<656 && p.x>40 && p.x<1560 &&
-            !R(1249,0,351,191).Contains(p) && CardAt(p)<0;
+            !R(1249,0,351,191).Contains(p) && CardAt(p)<0 && !OverVariation(p);
+        Card CurrentCard(int index) => b.InSlot(index,vary && index==pick);
+        bool OverVariation(Vector2 p) => pick>=0 && b.InSlot(pick,true)!=null && VariationBox.Contains(p);
+        void ToggleVariation()
+        {
+            if(Busy || swapping) return;
+            if(pick<0 && hover>=0) Pick(hover,false);
+            if(pick<0) { Message("先选择一张可变奏的牌"); return; }
+            string reason=b.VariationLock(pick);
+            if(!vary && reason!=null)
+            {
+                Message(reason);
+                PlaySound(Cue.Tick);
+                return;
+            }
+            Card before=CurrentCard(pick);
+            vary=!vary;
+            Card next=CurrentCard(pick);
+            if(before.target!=next.target || !b.CanPlay(pick,aim,vary))
+            {
+                aim=DefaultTarget(pick);
+                freeAim=false;
+            }
+            else if(!SkillPlan.GroundSkill(next.shape)) freeAim=false;
+            toastTime=0;
+            PlaySound(vary?Cue.Open:Cue.Pick);
+        }
         Vector2 AimAt(Vector2 p)
         {
             Ray ray=cam.ViewportPointToRay(new Vector3(p.x/W,1-p.y/H,0));
@@ -47,22 +76,22 @@ namespace Hanser.Battle
         }
         SkillPlan ResolvePlan(int slot)
         {
-            return b.Plan(slot,PickTarget(slot),slot==pick && freeAim,crosshair.x,crosshair.y);
+            return swapping?null:b.Plan(slot,PickTarget(slot),slot==pick && freeAim,crosshair.x,crosshair.y,vary && pick==slot);
         }
         void AimFromPointer(Vector2 p)
         {
-            if(pick<0 || Busy) return;
-            var card=b.cards[b.hand[pick]];
+            if(pick<0 || Busy || OverVariation(p)) return;
+            var card=CurrentCard(pick);
             int candidate=UnitAt(p,card.target);
-            if(card.target!=0 && candidate>=0 && b.CanPlay(pick,candidate))
+            if(card.target!=0 && candidate>=0 && b.CanPlay(pick,candidate,vary))
             {
                 aim=candidate;
                 freeAim=false;
             }
-            else if(SkillPlan.GroundSkill(card.id) && OnGround(p))
+            else if(SkillPlan.GroundSkill(card.shape) && OnGround(p))
             {
                 freeAim=true;
-                crosshair=candidate>=0 && card.id==6 ? Pos(b.units[candidate]) : AimAt(p);
+                crosshair=candidate>=0 && card.shape==6 ? Pos(b.units[candidate]) : AimAt(p);
             }
         }
         int UnitAt(Vector2 p, int side)
@@ -84,7 +113,7 @@ namespace Hanser.Battle
         }
         int DefaultTarget(int index)
         {
-            Card c=b.cards[b.hand[index]];
+            Card c=CurrentCard(index);
             if(c.target==0) return -1;
             if(c.target==1) return Boss;
             int best=-1,missing=-1;
@@ -97,12 +126,13 @@ namespace Hanser.Battle
         }
         int PickTarget(int index)
         {
-            if(pick==index && (aim==-1 || b.CanPlay(index,aim))) return aim;
+            if(pick==index && (aim==-1 || b.CanPlay(index,aim,vary))) return aim;
             return DefaultTarget(index);
         }
         void Pick(int index,bool confirm)
         {
             if (Busy || index<0 || index>=b.hand.Count) return;
+            if(swapping) { SwapCard(index); return; }
             if(pick==index && confirm) { PlayCard(index,aim); return; }
             int target=DefaultTarget(index);
             if(!b.CanPlay(index,target))
@@ -111,7 +141,7 @@ namespace Hanser.Battle
                 PlaySound(Cue.Tick);
                 return;
             }
-            pick=index; aim=target; freeAim=false; finalPick=-1;
+            pick=index; aim=target; freeAim=vary=false; finalPick=-1;
             toastTime=0;
             PlaySound(Cue.Pick);
         }
@@ -121,7 +151,7 @@ namespace Hanser.Battle
             for(int i=1;i<=6;i++)
             {
                 int next=(aim+i)%6;
-                if(b.CanPlay(pick,next)) { aim=next; freeAim=false; PlaySound(Cue.Pick); return; }
+                if(b.CanPlay(pick,next,vary)) { aim=next; freeAim=false; PlaySound(Cue.Pick); return; }
             }
         }
         void Help()
@@ -135,10 +165,12 @@ namespace Hanser.Battle
         {
             if(panel==Overlay.Help) panel=beneathHelp;
             else if(panel==Overlay.Restart) panel=Overlay.Pause;
-            else if(panel==Overlay.Pause) panel=Overlay.None;
-            else if(pick>=0 || finalPick>=0) ClearSelection();
+            else if(panel==Overlay.Pause || panel==Overlay.Piles) panel=Overlay.None;
+            else if(pick>=0 || finalPick>=0 || swapping) ClearSelection();
             else if(page==Page.Fight || page==Page.Rhythm) panel=Overlay.Pause;
-            else if(page==Page.Finish) SetPage(Page.Title);
+            else if(page==Page.Finish) ReturnHome();
+            else if(page==Page.Reward) SetPage(Page.Finish);
+            else if(page==Page.Lobby) SetPage(Page.Title);
         }
         void ToggleAudio() { muted=!muted; if(!muted) PlaySound(Cue.Pick); }
         static bool Key(KeyCode key)=>Input.GetKeyDown(key);
@@ -152,7 +184,25 @@ namespace Hanser.Battle
                 if(panel==Overlay.Help) Back(); else Help();
                 return;
             }
-            if(EnterKey()) Confirm();
+            if(Key(KeyCode.F) && (panel==Overlay.Piles || page==Page.Lobby && panel==Overlay.None))
+            { ToggleInspect(); return; }
+            if(Key(KeyCode.D))
+            {
+                if(panel==Overlay.Piles) Back();
+                else if(!Busy && !dragging) OpenPiles();
+                return;
+            }
+            if(EnterKey()) { Confirm(); return; }
+            if(panel==Overlay.None && page==Page.Title)
+            {
+                for(int i=0;i<monsters.Length;i++) if(Key(KeyCode.Alpha1+i)) { StageSelect(i); return; }
+                if(Key(KeyCode.LeftArrow)) StageSelect(chosen-1);
+                if(Key(KeyCode.RightArrow)) StageSelect(chosen+1);
+                if(Key(KeyCode.T)) { OpenSquad(0); return; }
+                if(Key(KeyCode.C)) { marathon=true; NewRun(); return; }
+            }
+            if(panel==Overlay.None && page==Page.Reward)
+                for(int i=0;i<3;i++) if(Key(KeyCode.Alpha1+i)) { reward=i; PlaySound(Cue.Pick); return; }
             if(Input.GetMouseButtonDown(0)) PointerDown(mouse);
             if(panel!=Overlay.None || page!=Page.Fight || act!=null)
             {
@@ -162,11 +212,14 @@ namespace Hanser.Battle
             PointerMove(mouse);
             if(Input.GetMouseButtonUp(0)) PointerUp(mouse);
             if(Busy) return;
+            if(Key(KeyCode.F)) { ToggleVariation(); return; }
+            if(Key(KeyCode.R)) { StartSwap(); return; }
             if(Key(KeyCode.Tab)) Cycle();
             for(int i=0;i<b.hand.Count;i++) if(Key(KeyCode.Alpha1+i)) { Pick(i,true); return; }
             for(int i=0;i<3;i++) if(Key(UltKeys[i])) { DoFinal(i); return; }
             if(Key(KeyCode.Space))
             {
+                if(swapping) { ClearSelection(); return; }
                 if(finalPick>=0) DoFinal(finalPick);
                 else if(pick>=0) PlayCard(pick,aim);
                 else EndRound();
@@ -174,30 +227,60 @@ namespace Hanser.Battle
         }
         void Confirm()
         {
-            if(panel==Overlay.Help) { Back(); return; }
+            if(panel==Overlay.Help || panel==Overlay.Piles) { Back(); return; }
             if(panel==Overlay.Restart) { StartFight(); return; }
             if(panel==Overlay.Pause) { Back(); return; }
-            if(page==Page.Title || page==Page.Finish) StartFight();
+            if(page==Page.Title) { marathon=false; NewRun(); }
+            else if(page==Page.Lobby) SetPage(Page.Title);
+            else if(page==Page.Finish) AfterBattle();
+            else if(page==Page.Reward) TakePrize();
             else if(page==Page.Rhythm) StrikeBeat();
             else if(finalPick>=0) DoFinal(finalPick);
             else if(pick>=0) PlayCard(pick,aim);
+        }
+        void AfterBattle()
+        {
+            if(RouteContinues) { SetPage(Page.Reward); PlaySound(Cue.Open); }
+            else if(!b.won && run.Chain) StartFight();
+            else NewRun();
+        }
+        void OpenPiles()
+        {
+            ClearSelection();
+            inspectVariants=false;
+            panel=Overlay.Piles;
+            PlaySound(Cue.Pick);
+        }
+        void StartSwap()
+        {
+            if(Busy) return;
+            if(swapping) { ClearSelection(); return; }
+            if(b.switches<=0 || b.hand.Count==0) { Message("本轮没有可用的换牌机会"); return; }
+            if(pick>=0) { SwapCard(pick); return; }
+            ClearSelection();
+            swapping=true;
+            PlaySound(Cue.Pick);
+        }
+        void SwapCard(int index)
+        {
+            string old=b.cards[b.hand[index]].name;
+            if(!b.Exchange(index)) return;
+            exchanged++;
+            ClearSelection();
+            Message("换牌     "+old+"   →   "+b.cards[b.hand[index]].name);
+            PlaySound(Cue.Open);
         }
         void PointerDown(Vector2 at)
         {
             mouse=at;
             if (!Canvas.Contains(at)) return;
             if(panel!=Overlay.None) { PanelClick(); return; }
-            if(page==Page.Title)
-            {
-                if(Over(StartBox)) StartFight();
-                else if(Over(GuideBox)) Help();
-                else if(Over(SoundBox)) ToggleAudio();
-                return;
-            }
+            if(Camp) { LobbyClick(); return; }
+            if(page==Page.Reward) { RewardClick(); return; }
             if(page==Page.Finish)
             {
-                if(Over(RetryBox)) StartFight();
-                else if(Over(HomeBox)) SetPage(Page.Title);
+                if(Over(RetryBox)) AfterBattle();
+                else if(Over(HomeBox)) ReturnHome();
                 return;
             }
             if(Over(PauseBox)) { ClearSelection(); panel=Overlay.Pause; return; }
@@ -206,7 +289,10 @@ namespace Hanser.Battle
             if(Over(PaceBox)) { isFast=!isFast; return; }
             if(Over(HelpBox)) { Help(); return; }
             if(Busy) return;
+            if(OverVariation(at)) { ToggleVariation(); return; }
             if(Over(EndBox)) { EndRound(); return; }
+            if(Over(PileBox) && pick<0 && finalPick<0) { OpenPiles(); return; }
+            if(Over(ExchangeBox) && pick<0 && finalPick<0) { StartSwap(); return; }
             if(finalPick>=0 && (Over(ApplyBox) || OnGround(at))) { DoFinal(finalPick); return; }
             if(pick>=0 && Over(ApplyBox)) { PlayCard(pick,aim); return; }
             int card=CardAt(at);
@@ -217,13 +303,14 @@ namespace Hanser.Battle
                 if(pick==card) { pressPoint=at; pressed=card; }
                 return;
             }
+            if(swapping) { ClearSelection(); return; }
             if(pick>=0)
             {
-                var c=b.cards[b.hand[pick]];
+                var c=CurrentCard(pick);
                 int unit=c.target==0 ? -1 : UnitAt(at,c.target);
                 AimFromPointer(at);
-                if(OnGround(at) && (c.target==0 || SkillPlan.GroundSkill(c.id))) PlayCard(pick,aim);
-                else if(unit>=0 && b.CanPlay(pick,unit)) PlayCard(pick,unit);
+                if(OnGround(at) && (c.target==0 || SkillPlan.GroundSkill(c.shape))) PlayCard(pick,aim);
+                else if(unit>=0 && b.CanPlay(pick,unit,vary)) PlayCard(pick,unit);
                 else ClearSelection();
                 return;
             }
@@ -239,7 +326,7 @@ namespace Hanser.Battle
             if(pressed>=0 && Vector2.Distance(at,pressPoint)>16) dragging=true;
             hotHero=-1;
             for(int i=0;i<3;i++) if(Over(RowBox(i))) hotHero=i;
-            int side=pick<0?0:b.cards[b.hand[pick]].target;
+            int side=pick<0?0:CurrentCard(pick).target;
             pointed=UnitAt(at,side);
             if(pick>=0 && (at-lastPointer).sqrMagnitude>.04f) AimFromPointer(at);
             lastPointer=at;
@@ -248,20 +335,21 @@ namespace Hanser.Battle
         {
             if(dragging && pressed==pick && pick>=0 && !Busy)
             {
-                Card c=b.cards[b.hand[pick]];
+                Card c=CurrentCard(pick);
                 AimFromPointer(at);
-                if(OnGround(at) && (c.target==0 || SkillPlan.GroundSkill(c.id))) PlayCard(pick,aim);
+                if(OnGround(at) && (c.target==0 || SkillPlan.GroundSkill(c.shape))) PlayCard(pick,aim);
                 else if(c.target!=0)
                 {
                     int target=UnitAt(at,c.target);
-                    if(target>=0) PlayCard(pick,target);
+                    if(target>=0 && !OverVariation(at)) PlayCard(pick,target);
                 }
             }
             dragging=false; pressed=-1;
         }
         void PanelClick()
         {
-            if(panel==Overlay.Help) { if(Over(BackBox)) Back(); return; }
+            if(panel==Overlay.Piles && Over(PileModes)) { ToggleInspect(); return; }
+            if(panel==Overlay.Help || panel==Overlay.Piles) { if(Over(BackBox)) Back(); return; }
             if(panel==Overlay.Restart)
             {
                 if(Over(MenuBox(2))) StartFight();
@@ -273,7 +361,7 @@ namespace Hanser.Battle
             else if(Over(MenuBox(2))) lowMotion=!lowMotion;
             else if(Over(MenuBox(3))) ToggleAudio();
             else if(Over(MenuBox(4))) panel=Overlay.Restart;
-            else if(Over(MenuBox(5))) SetPage(Page.Title);
+            else if(Over(MenuBox(5))) ReturnHome();
         }
     }
 }

@@ -29,8 +29,10 @@ namespace Hanser.Battle
             GUI.matrix=saved;
             alpha=1;
             if(act!=null) CaptionAction();
+            else if(swapping) Ribbon("点击要换掉的牌    /    右键取消    ·    不消耗行动点",571,Ice);
             else if(toastTime>0) Ribbon(toast,587,Gold);
             else if(VisibleOwner>=0) CastInfo();
+            DrawVariation();
         }
         float SmoothShot() => act==null ? 0 : S(act.time/.21f)*(1-S((act.Tail-.41f)/.59f));
         void Head()
@@ -41,7 +43,7 @@ namespace Hanser.Battle
             Dial(V(67,57),39,Gold,clock*.078f,30);
             Label(67,55,b.round.ToString("00"),30,White,true);
             Left(125,39,"第 "+b.round+" 回合",24,White,true);
-            string turn=act!=null && act.move==Move.Clock ? "首领行动" : "我方行动";
+            string turn=act!=null && act.move==Move.Clock?"首领行动":run.Chain?"三连战   "+(run.leg+1)+" / 3":b.expert?"进阶挑战":"我方行动";
             Left(125,72,turn,18,act!=null ? Gold : Ice);
             HudControl(PaceBox,isFast?"快放":"常速",isFast);
             HudControl(SoundBox,muted?"静音":"声音",!muted);
@@ -50,8 +52,8 @@ namespace Hanser.Battle
 
             Unit boss=b.units[Boss];
             var hp=R(463,58,674,17);
-            Label(800,29,"失 律 司 钟 人",28,White,true,true);
-            Left(464,32,late?"II  月蚀":"I  暮钟",19,phase,true);
+            Label(800,29,b.Stage.name,28,White,true,true);
+            Left(464,32,late?"II   狂热":"I   初遇",19,phase,true);
             Right(1135,32,boss.hp+"  /  "+boss.maxHp,21,White,true);
             Bar(hp,boss.hp/(float)boss.maxHp,late?Hex(0xe13d50):Hex(0xce485f),delayed[Boss]);
             Stroke(Pad(hp,3),A(phase,.84f),1.5f);
@@ -62,18 +64,56 @@ namespace Hanser.Battle
             Bar(poise,b.poise/(float)b.maxPoise,Hex(0xe5af65));
             Right(1135,92,b.poise==0?"失衡  ·  停手":"韧性   "+b.poise+" / "+b.maxPoise,17,Gold,true);
             if(act!=null && (act.move==Move.Clock && act.struck || !lowMotion && SmoothShot()>.2f)) return;
-            Intent info=b.intent;
-            Color tint=info.kind>=3 ? (info.kind==4?Green:Gold) : Hex(0xff938c);
+            Intent info=b.Forecast(preview);
+            Color tint=info.blocked?Green:!info.Attacks ? (info.kind==4?Green:Gold) : Hex(0xff938c);
             Rect r=R(1242,99,337,89);
             GUI.color=A(Night,.93f);
             GUI.DrawTextureWithTexCoords(Px(r),fadeSide,new Rect(1,0,-1,1));
             Box(R(r.xMax-4,r.y+5,3,r.height-10),tint);
             Right(1555,124,info.name,23,tint,true);
-            string range=info.kind==1?"区域攻击":info.kind==0?"锁定攻击":info.kind==2?"全体攻击":
-                info.kind==3?"召唤":"已击破";
+            string range=info.Area?"区域攻击":info.kind==0?"锁定攻击":info.kind==2?"全体攻击":
+                info.kind==3?"召唤":info==b.intent?(info.sealedMove?"已取消":"已击破"):"出牌后";
             Right(1555-info.name.Length*24-28,125,range,16,Muted);
             Gem(1555-info.name.Length*24-14,125,4,tint);
             Right(1555,162,info.description,18,White,true);
+            string note=info.name=="击倒"?"预计结束战斗":info.sealedMove?"耗印封招，韧性保留":info.decoy?"主预警已经改引":info.kind==4?"本轮已打断":
+                b.stage==2?"王后回合末回复 "+(info.kind==3?16:b.Regenerate)+" 生命":
+                b.stage==4?"首领每次牌伤减 "+b.Resistance:
+                info.blocked?"已拦截，保持带盾站位":
+                b.stage==1 && info.Area && !b.rodeWave?"位移躲红区得 20 共鸣":
+                info.kind==6?"内圈安全，红环危险":
+                info.kind==5 && b.stage==3?"带 15 盾站红线可拦截":
+                info.kind==0?"锁定跟随，护盾可抵挡":
+                info.kind==2?"全队受击，准备护盾":info.Area?"红区锁地，位移可躲":"清除随从降低伤害";
+            Soft(R(1315,188,254,33),A(Ink,.88f));
+            Label(1442,204,note,16,Gold,true);
+            if(b.expert && info.Attacks)
+            {
+                bool chase=!info.blocked && b.distinct<3 && !(preview!=null && preview.useful && preview.relay);
+                Soft(R(1243,230,326,37),A(chase?Hex(0x69253b):Ink,.91f));
+                Label(1406,248,chase?"全队追加 16    ·    接力可解除":"本轮追加伤害已解除",17,chase?White:Green,true);
+            }
+            if(b.turretCharges>0)
+            {
+                Soft(R(30,105,232,35),A(Night,.84f));
+                Left(46,122,"炮圈追击   +"+b.BonusHit+"     × "+b.turretCharges,17,Ice,true);
+            }
+            PearlHud();
+            if(run.Chain)
+            {
+                int index=0;
+                for(int n=0;n<Prize.All.Length;n++)
+                {
+                    if(!b.Has((Charm)n)) continue;
+                    var p=Prize.All[n];
+                    float y=109+index*36;
+                    var rect=R(274,y,137,31);
+                    Soft(rect,A(Night,.9f));
+                    Label(rect.center.x,rect.center.y,p.name,16,Hex(p.color),true);
+                    if(Over(rect)) Ribbon(p.effect,483,Hex(p.color));
+                    index++;
+                }
+            }
         }
         void HudControl(Rect r, string label, bool lit=false)
         {
@@ -91,6 +131,13 @@ namespace Hanser.Battle
             Bar(R(30,696,328,5),b.charge*.01f,shared);
             for(int i=0;i<3;i++)
             {
+                float x=RowBox(i).center.x;
+                bool used=b.Used(i);
+                Box(R(x-45,877,90,4),used?Gold:A(Muted,.3f));
+                if(used) Star(V(x,878),19,Gold);
+            }
+            for(int i=0;i<3;i++)
+            {
                 Rect row=RowBox(i);
                 Unit u=b.units[i];
                 bool hot=(hotHero==i || finalPick==i || VisibleOwner==i) && !Busy;
@@ -99,7 +146,8 @@ namespace Hanser.Battle
                 Rect face=R(row.x,row.y-(hot?6:0),row.width,90);
                 if(hot || ready) Glow(face.center,172,A(edge,ready?.62f:.4f));
                 Box(Pad(face,2),A(Night,.91f));
-                Portrait(i,face,u.Alive?Color.white:Color.gray,.195f);
+                Box(face,Bases[i]);
+                Portrait(i,face,u.Alive?Color.white:Color.gray);
                 Tex(fadeDown,R(face.x,face.y+33,face.width,57),A(Night,.97f));
                 Stroke(face,A(edge,hot || ready ? 1:.57f),hot||ready?2f:1.2f);
                 Left(row.x+8,face.yMax-17,u.name,16,White,true);
@@ -109,17 +157,38 @@ namespace Hanser.Battle
                     Gem(face.x+10,face.y+10,13,Gold);
                     Text(Mid(face.x+10,face.y+10,27,24),KeyNames[i],14,Ink,TextAnchor.MiddleCenter,true,false);
                 }
-                if(b.Threatened(i))
+                if(ForecastDamage(i)>0)
                 {
                     Gem(face.xMax-13,face.y+14,11,Red);
                     Label(face.xMax-13,face.y+13,"!",15,White,true);
                 }
                 if(!u.Alive) { Label(row.center.x,844,"已倒下",18,Muted); continue; }
-                if(u.shield>0) Right(row.xMax-6,face.yMax-17,"+"+u.shield,16,Ice,true);
+                if(u.shield>0)
+                {
+                    Soft(Mid(row.center.x,face.yMax-43,49,23),A(Ink,.86f),10);
+                    Label(row.center.x,face.yMax-43,"+"+u.shield,16,Ice,true);
+                }
                 Bar(R(row.x,821,row.width,7),u.hp/(float)u.maxHp,u.hp*4<=u.maxHp?Red:Tones[i],delayed[i]);
                 if(u.shield>0) Bar(R(row.x,831,row.width,3),u.shield/(float)u.maxHp,Ice);
                 Label(row.center.x,851,u.hp+" / "+u.maxHp,17,White,true);
             }
+        }
+        bool InHand(int hero,int skill)
+        {
+            foreach(int id in b.hand)
+                if(b.team[id/3]==hero && id%3==skill) return true;
+            return false;
+        }
+        string OpeningHint()
+        {
+            if(b.stage==3) return "巡犬冲锋时，让护盾至少 15 的队友站在红线上";
+            if(b.stage==4) return "十字光束也会灼伤棱镜，试试借刀破盾";
+            if(b.stage==2) return "击倒苞苞可减少回复并标记王后，双圈重叠只受击一次";
+            if(b.stage==1 && InHand(3,0) && InHand(6,0) && InHand(7,2) && InHand(6,1))
+                return "用「踏浪」躲开航道，或选「浮游炮」按 F 把红区引向空地";
+            if(b.stage==0 && InHand(2,0) && InHand(0,1))
+                return "试试先用「引星」聚怪，再对首领使用「弧月斩」";
+            return "同一轮三人各出一张牌，触发接力返还 1 点行动点";
         }
         void Hand()
         {
@@ -137,10 +206,10 @@ namespace Hanser.Battle
             alpha=1;
             if(b.hand.Count==0) Label(793,741,"本轮手牌已用尽",22,Muted);
 
-            if(act!=null || toastTime>0 || finalPick>=0) return;
+            if(act!=null || toastTime>0 || finalPick>=0 || swapping) return;
             if(hotHero>=0 && pick<0)
             {
-                Ribbon(KeyNames[hotHero]+"   "+FinalNames[hotHero]+"     ·     "+FinalHelp[hotHero]+
+                Ribbon(KeyNames[hotHero]+"   "+FinalName(hotHero)+"     ·     "+FinalHelp(hotHero)+
                     (b.charge<100 ? "     /     需要 100 共鸣":""),570,Tones[hotHero]);
             }
             else if(upper<0)
@@ -148,15 +217,15 @@ namespace Hanser.Battle
                 string tip;
                 if(b.charge>=100) tip="终结技就绪     ·     点左下头像释放     /     Q   W   E";
                 else if(b.energy==0) tip="行动点已用尽     ·     空格结束回合";
-                else if(casts==0 && b.round==1) tip="试试先用「引星」聚怪，再对首领使用「弧月斩」";
+                else if(casts==0 && b.round==1) tip=OpeningHint();
+                else if(b.pearls>0) tip="潮珠    ·    下张命中鲸的牌伤害和削韧各 +18，或用非攻击牌获得全队 16 盾";
+                else if(b.intent.blocked) tip="冲锋已被拦截，队员离开红区后会重新判定";
                 else if(b.intent.kind==1) tip="红圈将在回合结束时落下，位移可避开";
                 else tip="点击或拖动卡牌      /      右键取消      /      空格结束回合";
                 Label(800,639,tip,19,b.charge>=100 ? Gold : White,true);
             }
         }
-        // 悬停时快速浏览立绘，锁定一张牌后始终以那张牌的角色为准。
-        readonly Texture2D[] portraits=new Texture2D[3];
-        Material portraitPaint;
+        // 战场、编队、选牌、头像和终结技共用角色图集。
         Texture2D portraitShade;
         int shownPortrait=-1, portraitFrame=-1;
         float portraitAlpha;
@@ -164,7 +233,7 @@ namespace Hanser.Battle
         {
             get
             {
-                if(page!=Page.Fight || act!=null) return -1;
+                if(page!=Page.Fight || act!=null || swapping) return -1;
                 if(finalPick>=0) return finalPick;
                 int index=FocusCard;
                 return index>=0 && index<b.hand.Count ? b.cards[b.hand[index]].owner : -1;
@@ -182,14 +251,6 @@ namespace Hanser.Battle
             }
             float dt=Mathf.Min(Time.unscaledDeltaTime,.08f);
             portraitAlpha=Mathf.MoveTowards(portraitAlpha,owner>=0?1:0,lowMotion?1:dt*(owner<0?9f:6.4f));
-            if(shownPortrait>=0 && portraitPaint==null)
-            {
-                var shader=Resources.Load<Shader>("Eclipse/PortraitEdge");
-                if(shader!=null) portraitPaint=Own(new Material(shader));
-                portraitShade=Pattern(180,176,(x,y)=>S((y+1)*.92f)*(1-S((x+.04f)*1.01f)));
-            }
-            if(shownPortrait>=0 && portraits[shownPortrait]==null)
-                portraits[shownPortrait]=LoadInk("portrait_"+(shownPortrait==0?"sword":shownPortrait==1?"bow":"star"));
         }
         void DrawSelectionArt()
         {
@@ -204,10 +265,10 @@ namespace Hanser.Battle
             if(pick>=0 && freeAim && mouse.y>168 && mouse.y<618) limit=Mathf.Min(limit,mouse.x-18);
             limit=Mathf.Clamp(limit,285,392);
             float stay=lowMotion?0:2.4f*Mathf.Sin(clock*1.8f);
-            float width=i==0?482:i==1?443:457;
+            float width=Mathf.Clamp(limit-18,262,367);
             float right=limit-(1-a)*103;
-            float top=(i==0?100:i==1?101:95)+stay;
-            Rect pose=R(right-width,top,width,width*1.5f);
+            float top=483-width+stay;
+            Rect pose=R(right-width,top,width,width);
             float was=alpha;
             alpha*=a;
             Tex(fadeSide,R(0,0,right+173,900),A(Night,.92f));
@@ -218,14 +279,7 @@ namespace Hanser.Battle
                 float y=200+P(clock*.17f+n*.29f)*359;
                 Beam(V(-46,y+60),V(301,y-117),3+n%4*2,accent,.3f);
             }
-            Texture2D art=portraits[i];
-            // 只将插图右侧和腰部羽化，人物比例与原图保持一致。
-            if(portraitPaint && portraitPaint.shader.isSupported)
-            {
-                portraitPaint.SetFloat("_Opacity",alpha);
-                Graphics.DrawTexture(Px(pose),art,portraitPaint);
-            }
-            else Tex(art,pose,Color.white);
+            Stamp(heroes[b.team[i]],pose,Color.white);
             for(int n=0;n<11;n++)
             {
                 float u=P(.279f*n+clock*.102f);
@@ -237,36 +291,60 @@ namespace Hanser.Battle
         {
             int owner=VisibleOwner;
             bool ultimate=finalPick>=0;
-            Card card=ultimate ? null : b.cards[b.hand[FocusCard]];
+            Card card=ultimate ? null : CurrentCard(FocusCard);
             Color edge=Tones[owner];
             bool ready=ultimate || preview!=null && preview.useful;
-            string move=ultimate?FinalNames[owner]:card.name;
-            string scope=ultimate ? "共鸣终结技" : card.id==0?"直线穿越":card.id==1?"扇形横扫":
-                card.id==4?"范围射击":card.id==6?"聚拢":card.id==2?"后撤":
-                card.id==8?"全队护盾":card.id==7?"治疗":"锁定";
-            string detail=ultimate ? FinalHelp[owner] : preview==null ? "行动点不足" :
-                !preview.useful ? "范围内没有敌人" : ShortHelp[card.id]+"    ·    "+preview.count+" 个目标";
+            string move=ultimate?FinalName(owner):card.name;
+            string scope=ultimate ? "共鸣终结技" : (vary?"变奏  ·  ":"")+Roster.Shapes[card.shape];
+            string detail=ultimate ? FinalHelp(owner) : preview==null ? "行动点不足" :
+                !preview.useful ? "范围内没有敌人" : card.description;
             string hint=ultimate?"点击战场或按 Enter 释放":pick<0?"点击选牌，也可拖向战场":
-                SkillPlan.GroundSkill(card.id)?"移动鼠标瞄准，左键施放":
+                SkillPlan.GroundSkill(card.shape)?"移动鼠标瞄准，左键施放":
                 card.target==0?"点击战场或按 Enter 施放":card.target==2?"点队友或头像施放":"点击敌人，Tab 切换";
+            if(!ultimate && preview!=null && preview.useful)
+            {
+                var p=preview;
+                if(p.card.variation==Cadenza.Freeze) hint="锁定首领，封招不消耗韧性";
+                if(p.redirect!=null) hint="预览改引后的红区，移至空地确认";
+                if(p.recover>=0) detail="全队护盾 +8，取回「"+b.cards[p.recover].name+"」";
+                if(p.salvo>0) detail="新圈 "+card.power+"，原炮圈 "+(b.BonusHit+5)*p.salvo+"，重叠叠加";
+                if(p.card.variation==Cadenza.Discharge) detail="消耗 "+p.discharge+" 盾，直线伤害 "+(card.power+p.discharge);
+                if(p.card.variation==Cadenza.Evidence) detail="队友出牌增伤，每人 +11，基础 35";
+                string extra=p.hit[Boss]?"首领 −"+p.value[Boss]+"    削韧 "+p.stagger:
+                    p.count+" 个目标";
+                if(p.hit[Boss] && b.poise>0 && p.stagger>=b.poise) extra+="   打断";
+                if(p.redirect!=null) extra=p.count==0?"诱导至空地":extra+"   改引";
+                if(p.card.variation==Cadenza.Freeze) extra="首领 −"+p.value[Boss]+"    耗印封招";
+                if(p.salvo>0) extra+="   引爆 ×"+p.salvo;
+                if(p.pearlHit>0) extra+="   耗珠";
+                if(p.pearlGuard>0) extra+="   全队盾 +16";
+                if(p.follow) extra+="   追击";
+                if(p.surf) extra+="   乘浪 +20";
+                if(p.blossom) extra+="   标记王后";
+                if(p.intercept) extra+="   拦截";
+                else if(b.intent.blocked && !(p.hit[Boss] && b.poise<=p.stagger)) extra+="   拦截解除";
+                if(p.relay) extra+="   接力 +1";
+                Soft(Mid(802,127,Mathf.Clamp(62+extra.Length*16,220,650),40),A(Night,.87f),20);
+                Label(802,127,extra,19,Gold,true);
+            }
             Tex(portraitShade,R(0,403,423,262),A(Night,.86f));
             Gem(35,502,5,edge);
             Left(53,501,b.units[owner].name+"     /     "+scope,20,edge,true);
             Text(R(26,509,342,70),move,47,White,TextAnchor.MiddleLeft,true,true,true);
             Rule(35,581,273,A(edge,.81f));
-            Left(33,607,detail,18,ready?White:Red,true);
+            Left(33,607,detail,detail.Length>19?16:18,ready?White:Red,true);
             Left(33,638,hint,16,Muted);
             if(pick>=0 || ultimate)
             {
-                Right(1558,589,"右键取消   /   Enter 确认",17,White,true);
+                Right(1567,589,"右键取消   /   Enter 确认",17,White,true);
                 if(dragging) Star(mouse,35,Gold);
             }
         }
         void DrawCard(int index,bool top)
         {
-            var c=b.cards[b.hand[index]];
-            int id=c.id, owner=c.owner;
-            bool on=pick==index, playable=c.cost<=b.energy, over=top && playable;
+            var c=CurrentCard(index);
+            int owner=c.owner;
+            bool on=pick==index, playable=swapping || c.cost<=b.energy, over=top && playable;
             Rect real=CardBox(index);
             Matrix4x4 oldMatrix=GUI.matrix;
             if(!top && !Busy && pick<0)
@@ -287,7 +365,11 @@ namespace Hanser.Battle
             Box(Pad(r,4),A(Color.black,.66f));
             Box(r,Ink);
             var picture=R(r.x+3,y+3,r.width-6,103);
-            Crop(deck,picture,(id%3)/3f+.008f,(id/3)/3f+.013f,.318f,.307f,Color.white);
+            Box(picture,Bases[owner]);
+            Tex(fadeSide,picture,A(Tones[owner],.35f));
+            CardArt(c,picture);
+            Soft(R(r.x+112,y+10,48,26),A(Night,.87f),9);
+            Label(r.x+136,y+22,c.variation!=Cadenza.None?"变奏":Roster.Shapes[c.shape],14,edge,true);
             Tex(fadeDown,R(r.x+3,y+55,r.width-6,53),A(Night,.96f));
             Box(R(r.x+2,y+106,r.width-4,108),A(Bases[owner],.67f));
             Tex(fadeDown,R(r.x+2,y+106,r.width-4,108),A(Night,.82f));
@@ -299,10 +381,13 @@ namespace Hanser.Battle
             Label(r.x+21,y+21,c.cost.ToString(),24,White,true);
             Right(r.xMax-12,y+86,b.units[owner].name,16,Tones[owner],true);
             Label(r.center.x,y+127,c.name,23,White,true);
-            Label(r.center.x,y+159,ShortHelp[id],id==3?14:15,White);
+            Label(r.center.x,y+159,c.brief,c.brief.Length>12?14:15,White);
             Box(R(r.x+14,y+178,r.width-28,1),A(edge,.33f));
-            string effect=id==2||id==8?"本轮有效":id==7?"指定队友":"削韧 "+Stagger[id];
-            if(id==5 && b.units[Boss].mark>0) effect="引爆削韧 32";
+            string effect=c.shape==2 || c.shape==8 ? "本轮有效":c.shape==7 ? "指定队友":"削韧 "+c.stagger;
+            if(c.burst>0 && b.units[Boss].mark>0) effect="引爆削韧 "+(c.stagger+12);
+            if(c.variation==Cadenza.Freeze) effect="取消攻击";
+            if(c.variation==Cadenza.Recall) effect="回收上张牌";
+            if(b.WouldRelay(owner)) effect="接力返 1 点";
             Left(r.x+17,y+194,effect,15,edge,true);
             Right(r.xMax-17,y+194,(index+1).ToString(),16,Muted,true);
             if(!playable)
@@ -319,6 +404,17 @@ namespace Hanser.Battle
         }
         void Decisions()
         {
+            if(!Busy)
+            {
+                string relay=b.distinct==3?"三人接力已触发  +1": "三人接力  "+b.distinct+" / 3    ·    返 1 点";
+                Soft(Mid(1447,544,242,38),A(Night,.87f),15);
+                Label(1447,543,relay,17,b.distinct>1?Gold:White,true);
+                if(pick<0 && finalPick<0)
+                {
+                    Soft(PileBox,A(Over(PileBox)?Bases[0]:Ink,.93f),12);
+                    Label(1417,589,"牌堆  D     抽 "+b.drawCount+"   /   弃 "+b.discardCount,17,Over(PileBox)?Gold:White,true);
+                }
+            }
             Left(1282,641,"行动点",19,White,true);
             Right(1554,641,b.energy+" / "+b.maxEnergy,20,Gold,true);
             for(int i=0;i<4;i++)
@@ -330,17 +426,22 @@ namespace Hanser.Battle
                 if(i<b.energy) Star(V(x,681),34,White);
                 if(i<3) Box(R(x+27,681,20,1),A(Gold,.62f));
             }
-            if(finalPick>=0 && !Busy) Button(ApplyBox,"释放 "+FinalNames[finalPick],true,true,22);
+            if(finalPick>=0 && !Busy) Button(ApplyBox,"释放 "+FinalName(finalPick),true,true,22);
             else if(pick>=0 && !Busy)
             {
-                Card c=b.cards[b.hand[pick]];
+                Card c=CurrentCard(pick);
                 string against=freeAim ? (preview!=null && preview.useful ? "确认落点":"未命中") : aim<0 ? "施放" : b.units[aim].name;
                 Button(ApplyBox,c.name+"   ·   "+against,false,true,20);
             }
             else
             {
-                Left(1283,742,"抽牌堆  "+b.drawCount,17,Muted);
-                Right(1554,742,"弃牌堆  "+b.discardCount,17,Muted);
+                if(b.switches>0 && b.hand.Count>0 && !Busy)
+                    Button(ExchangeBox,swapping?"请选一张牌  ·  取消":"换牌   R    × "+b.switches,false,swapping,20);
+                else
+                {
+                    Left(1283,742,"抽牌堆  "+b.drawCount,17,Muted);
+                    Right(1554,742,"弃牌堆  "+b.discardCount,17,Muted);
+                }
             }
             if(Busy) alpha=.48f;
             bool glow=Over(EndBox) || b.energy==0 && !Busy;

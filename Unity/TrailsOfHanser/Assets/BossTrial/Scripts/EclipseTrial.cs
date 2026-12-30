@@ -9,22 +9,21 @@ namespace Hanser.Battle
         const int Boss = 3;
         const float W = 1600, H = 900;
         const string ScenePath = "Assets/Scenes/BattlePrototype.unity";
-        enum Page { Title, Fight, Rhythm, Finish }
-        enum Overlay { None, Pause, Help, Restart }
+        enum Page { Title, Lobby, Fight, Rhythm, Finish, Reward }
+        enum Overlay { None, Pause, Help, Restart, Piles }
         enum Move { Skill, Final, Clock, Echo }
 
-        static readonly string[] FinalNames = { "天隙流光", "朱羽焚天", "星海回响" };
-        static readonly string[] FinalHelp = { "首领受到 80 伤害", "全敌受到 54 伤害", "全队回复 36 并获得 24 护盾" };
+        string FinalName(int i) => b.Hero(i).final.name;
+        string FinalHelp(int i) => b.Hero(i).final.description;
         static readonly string[] KeyNames = { "Q", "W", "E" };
         static readonly KeyCode[] UltKeys = { KeyCode.Q, KeyCode.W, KeyCode.E };
-        static readonly int[] Stagger = { 14, 22, 0, 10, 20, 20, 10, 0, 0 };
-        static readonly int[] Power = { 20, 25, 28, 16, 24, 32, 9, 30, 16 };
-        static readonly string[] ShortHelp =
-        {
-            "直线穿越 · 沿途 20", "突进横扫 · 扇形 25", "后撤 · 自身 28 盾",
-            "侧移 · 16 伤害 + 标记", "大范围 · 24 伤害", "32 伤害 · 引爆 +24",
-            "聚敌 · 全敌 9 伤害", "单体 · 回复 30 生命", "全队 · 16 护盾"
-        };
+        Journey run;
+        int chosen=1, teamSlot, reward=-1;
+        int[] party=(int[])Roster.Stages[1].recommended.Clone();
+        bool marathon, hard, swapping, personalTeam;
+        bool Camp => page==Page.Title || page==Page.Lobby;
+        bool RouteContinues => run!=null && !run.Last && b.won;
+        int exchanged;
 
         struct State
         {
@@ -35,10 +34,10 @@ namespace Hanser.Battle
         sealed class Action
         {
             public Move move;
-            public int owner, skill, hand, target;
+            public int owner, skill, hand, target, extra;
             public float time, length, strike;
             public bool struck, broke;
-            public Vector2 land;
+            public Vector2 land, cannon;
             public Intent warning;
             public SkillPlan plan;
             public State[] before = new State[6];
@@ -55,10 +54,10 @@ namespace Hanser.Battle
         Action act;
         float clock, pageTime, roundTime, toastTime, speed = 1;
         string toast;
-        int seed = 19, casts, finals, breaks, hits, avoided, pick = -1, aim = -1;
+        int seed, casts, finals, breaks, hits, avoided, pick = -1, aim = -1;
         int finalPick = -1, hover = -1, pointed = -1, pressed = -1, hotHero = -1;
         bool dragging, isFast, muted, lowMotion;
-        bool freeAim;
+        bool freeAim, vary;
         Vector2 crosshair;
         SkillPlan preview;
         Vector2 mouse, pressPoint, lastPointer;
@@ -75,15 +74,16 @@ namespace Hanser.Battle
         static void Boot()
         {
             if (SceneManager.GetActiveScene().path != ScenePath || FindObjectOfType<EclipseTrial>() != null) return;
-            new GameObject("蚀月钟庭 · Boss Trial").AddComponent<EclipseTrial>();
+            new GameObject("憨之轨迹 · Boss Trial").AddComponent<EclipseTrial>();
         }
 
         void Awake()
         {
             Application.targetFrameRate = 60;
+            seed=System.Environment.TickCount & 0x3fffffff;
             var blockout = GameObject.Find("StageBlockout");
             if (blockout != null) blockout.SetActive(false);
-            b = new BattleModel(seed);
+            b=new BattleModel(seed,party,chosen,hard);
             SetupArt();
             SetupStage();
             SetupSound();
@@ -105,10 +105,25 @@ namespace Hanser.Battle
             act = null;
             ClearSelection();
         }
+        void NewRun()
+        {
+            run=new Journey(chosen,party,marathon,hard,seed);
+            seed+=31;
+            StartFight();
+        }
+        void ReturnHome()
+        {
+            run=null;
+            SetPage(Page.Title);
+            b=new BattleModel(seed,party,chosen,hard);
+            DressStage();
+        }
         void StartFight()
         {
-            b = new BattleModel(seed);
-            seed += 31;
+            b=run.Begin();
+            DressStage();
+            exchanged=0;
+            reward=-1;
             casts = finals = breaks = hits = avoided = sounded = 0;
             roundTime = 0;
             for (int n = 0; n < 3; n++) beats[n] = 0;
@@ -119,7 +134,7 @@ namespace Hanser.Battle
         void ClearSelection()
         {
             finalPick = pick = hover = pressed = aim = pointed = hotHero = -1;
-            dragging = false; freeAim = false; preview = null;
+            dragging = swapping = false; freeAim = vary = false; preview = null;
         }
         void Message(string text)
         {
@@ -169,37 +184,41 @@ namespace Hanser.Battle
         {
             var a = new Action { move = kind, owner = owner, hand = slot, target = target,
                                  land = Pos(b.units[owner]), skill = -1 };
+            a.cannon=V(b.turretX,b.turretZ);
             for (int i = 0; i < 6; i++) a.before[i] = new State(b.units[i]);
             for (int i = 0; i < 3; i++) a.atRisk[i] = b.Threatened(i);
             switch (kind)
             {
                 case Move.Skill:
-                    a.skill = b.hand[slot];
-                    a.name = b.cards[a.skill].name;
+                    var card=CurrentCard(slot);
+                    a.skill=card.shape;
+                    a.name=card.name;
                     a.plan = ResolvePlan(slot);
                     if (a.plan == null || !a.plan.useful) return;
                     a.land = V(a.plan.x, a.plan.z);
-                    a.strike = a.skill == 4 || a.skill == 6 ? .88f : .7f;
+                    a.strike = a.skill == 4 || a.skill == 6 || a.skill == 10 ? .88f : .7f;
+                    if(a.plan.Varied) a.strike+=.12f;
                     a.length = a.strike + .68f;
-                    PlaySound(owner == 1 ? Cue.Draw : owner == 0 ? Cue.Swish : Cue.Spark);
+                    int hero=b.team[owner];
+                    PlaySound(hero==3 ? Cue.Swish : hero==6 ? Cue.Draw : hero==7 ? Cue.Spark :
+                        owner==1 ? Cue.Draw : owner==0 ? Cue.Swish : Cue.Spark);
                     break;
                 case Move.Final:
-                    a.name = FinalNames[owner];
+                    a.name=FinalName(owner);
                     a.strike = 1.55f; a.length = 2.45f;
                     PlaySound(Cue.Open);
                     break;
                 case Move.Clock:
                     var plan = b.intent;
-                    a.warning = new Intent { kind = plan.kind, target = plan.target,
-                        name = plan.name, description = plan.description, damage = plan.damage,
-                        x = plan.x, z = plan.z, radius = plan.radius };
+                    a.warning=plan.Copy();
+                    a.extra=b.EncoreDamage;
                     a.name = plan.name;
                     a.strike = plan.kind == 4 ? .36f : .85f;
                     a.length = a.strike + .74f;
                     PlaySound(plan.kind == 4 ? Cue.Tick : Cue.Bell);
                     break;
                 default:
-                    a.name = hits == 0 ? "余音消散" : "逆奏回响";
+                    a.name = hits == 0 ? "余音消散" : b.Stage.verse;
                     a.strike = .39f; a.length = 1.27f;
                     PlaySound(Cue.Spark);
                     break;
@@ -218,31 +237,45 @@ namespace Hanser.Battle
                 int previous = b.poise;
                 switch (a.move)
                 {
-                    case Move.Skill: b.Play(a.plan); casts++; break;
+                    case Move.Skill:
+                        b.Play(a.plan);
+                        casts++;
+                        break;
                     case Move.Final: b.Ultimate(a.owner); finals++; break;
                     case Move.Clock:
-                        if (a.warning.kind == 1 && !a.atRisk[0] && !a.atRisk[1] && !a.atRisk[2]) avoided++;
+                        if (a.warning.Area && a.extra==0 && !a.warning.blocked && !a.atRisk[0] && !a.atRisk[1] && !a.atRisk[2]) avoided++;
                         b.EndTurn();
                         break;
                     case Move.Echo: b.ResolveInterlude(hits); break;
                 }
                 a.broke = previous > 0 && b.poise == 0;
                 if (a.broke) breaks++;
-                bool soft = a.skill >= 7 || a.skill == 2 || (a.move == Move.Final && a.owner == 2);
+                bool soft=a.skill==7 || a.skill==8 || a.skill==2 ||
+                    (a.move==Move.Final && b.Hero(a.owner).final.single+b.Hero(a.owner).final.area==0);
                 if (a.broke || b.won) PlaySound(Cue.Break);
-                else if (a.move == Move.Clock && a.warning.kind >= 3) PlaySound(Cue.Spark);
+                else if (a.move == Move.Clock && !a.warning.Attacks) PlaySound(Cue.Spark);
+                else if(a.move==Move.Clock && b.stage==1) PlaySound(Cue.Surf);
+                else if(!soft && (a.move==Move.Skill || a.move==Move.Final) && TideId(b.team[a.owner])>=0)
+                    PlaySound(b.team[a.owner]==3?Cue.Surf:b.team[a.owner]==6?Cue.Glitch:Cue.Volley);
                 else PlaySound(soft ? Cue.Shield : a.move == Move.Skill ? Cue.Hit : Cue.Crash);
             }
             if (a.time < a.length) return;
             act = null;
             if (Finished)
             {
+                if(b.won && !run.Chain)
+                {
+                    int difficulty=b.expert?1:0;
+                    int score=records[difficulty,b.stage];
+                    if(score==0 || b.round<score) records[difficulty,b.stage]=b.round;
+                }
                 SetPage(Page.Finish);
                 PlaySound(b.won ? Cue.Open : Cue.Bell);
                 return;
             }
             if (b.interlude) { SetPage(Page.Rhythm); PlaySound(Cue.Bell); return; }
             if (a.move == Move.Clock) roundTime = 0;
+            if(a.move==Move.Skill && a.plan.relay && a.broke) Message("三人接力    ·    行动点 +1");
         }
 
         void UpdateRhythm()
@@ -279,7 +312,7 @@ namespace Hanser.Battle
         }
         void PlayCard(int index, int target)
         {
-            if (Busy || !b.CanPlay(index, target)) return;
+            if (Busy || swapping || !b.CanPlay(index, target, vary && pick==index)) return;
             aim = target;
             var plan = ResolvePlan(index);
             if (plan == null || !plan.useful)
@@ -288,7 +321,7 @@ namespace Hanser.Battle
                 PlaySound(Cue.Tick);
                 return;
             }
-            Begin(Move.Skill, b.cards[b.hand[index]].owner, index, target);
+            Begin(Move.Skill, CurrentCard(index).owner, index, target);
         }
         void DoFinal(int owner)
         {

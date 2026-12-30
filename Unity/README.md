@@ -1,42 +1,91 @@
-# 《憨之轨迹》Unity 试玩 · 失律司钟人
+# 《憨之轨迹》Unity 试玩 · 三人 Boss 挑战
 
-在 Unity Hub 添加 [TrailsOfHanser](TrailsOfHanser/)，版本选 [Unity 2022.3.62f2](TrailsOfHanser/ProjectSettings/ProjectVersion.txt)。使用内置渲染管线与内置模块。没有安装额外插件，也不需要另行下载游戏素材。
+用 **Unity 2022.3.62f2** 打开 [TrailsOfHanser](TrailsOfHanser/)。菜单选 **Trails of Hanser → 打开战斗场景**，或者双击 [BattlePrototype.unity](TrailsOfHanser/Assets/Scenes/BattlePrototype.unity)。点 **Play**，在 Game 视图选择 **单场挑战** 或 **三连战**。建议使用 16∶9、1280 × 720 或更大分辨率。
 
-1. 在另一台电脑按[换机步骤](../docs/development-handoff.md#4-在其他电脑取得项目)克隆或更新仓库。Hub 选择的目录是 `Unity/TrailsOfHanser`，这一级直接包含 `Assets`、`Packages` 和 `ProjectSettings`。Codex 打开整个仓库。
-2. 等待导入和编译结束。通过顶部菜单 **Trails of Hanser → 打开战斗场景**，或在 Project 窗口双击 [BattlePrototype.unity](TrailsOfHanser/Assets/Scenes/BattlePrototype.unity)。
-3. 点 **Play**，进入 Game 视图，选择 **开始挑战**。推荐 16∶9、1280 × 720 或更大。编辑状态仍保留[白盒台面](battle-entry.png)。开始播放后由运行时接管。若更新后仍是旧画面，先退出 Play，点 **Assets → Refresh**，编译结束后重新播放。
+[选关](TidePreview/menu.png) · [自由编队](TidePreview/team.png) · [战场全景](TidePreview/field.png) · [牌堆](TidePreview/deck.png) · [连战强化](TidePreview/rewards.png) · [三战结算](TidePreview/finish.png)
 
-![流光选中弧月斩，左侧显示角色立绘，战场显示扇形预览、落点和三名命中目标](BossTrialPreview/sword.png)
+编辑状态保留原有[白盒台面](battle-entry.png)，进入 Play 后接管战斗。若工程已经打开，等脚本编译完再播放。仍显示旧菜单时，退出 Play，点 **Assets → Refresh** 再播放。使用内置渲染管线与内置模块，运行不依赖参考图目录或外部插件。当前版本号见 [ProjectVersion.txt](TrailsOfHanser/ProjectSettings/ProjectVersion.txt)。
 
-[战场全景](BossTrialPreview/field.png) · [澜星选中引星](BossTrialPreview/star.png) · [绯弦选中绯印](BossTrialPreview/bow.png) · [确认后跟拍](BossTrialPreview/follow.png)
+## 先试一轮枕潮鲸
 
-## 第一回合
+**新操作**　选牌后按 **F** 或点右侧「变奏」。当前的 36 种技能都能换一种打法，费用、归属和牌堆数量不变。全队每轮共享一次变奏，确认出牌才消耗。再按一次 F 可还原。打开编队或牌堆也可以按 F 对照。
 
-用「引星」点首领，把两只时之楔牵到首领身边。再选「弧月斩」，将鼠标从空地移到首领，观察扇形、命中数和标出的落点。确认横扫后用「穿光」穿到首领身后。按这条路线，首领应剩 **446 / 500**，两只时之楔倒下，队员全部离开落钟范围。结束回合后保留新站位。
+默认选中第二关。保留普通难度和推荐队伍，先点「单场挑战」。下面四张牌都瞄准枕潮鲸，选牌后按 Enter 即可用默认目标。牌打出后位置会变，按牌名找下一张。
 
-| 时机 | 操作与反馈 |
+| 顺序 | 出牌 | 观察点 |
+| --- | --- | --- |
+| 1 | 公式憨「踏浪」 | 穿过首领，落在红色航道外。乘浪生效后共鸣为 36。 |
+| 2 | 银狼「弱点改写」 | 首领头上出现「印」，后续可跨角色引爆。 |
+| 3 | 迷城骇兔「浮游炮」 | 首领脚下出现蓝色炮圈。三人都行动过，接力返还 1 点，此时还剩 2 点。 |
+| 4 | 银狼「像素断层」 | 预览显示 55 伤害，包含基础 32、引爆 14 和炮圈追击 9。确认后首领剩 371 / 470，队伍共鸣 76。 |
+
+![选中像素断层，显示银狼、实际首领伤害、穿越路线、预期落点和剩余行动点](TidePreview/cards.png)
+
+**留牌封招**　前三步相同。第四步选中「像素断层」后按 F 看[强制中断](TidePreview/seal.png)。这时银狼留在原地，消耗印记造成 24 伤害，炮台再追击 9。首领剩 393 / 470，本轮攻击取消，韧性保留在 105。右上角会提前标出封招结果。如果首领还没有印记，先用「弱点改写」。
+
+**诱导红区**　重新开局，选「浮游炮」按 F 变成[诱导信标](TidePreview/decoy.png)，鼠标移到右侧空地。航道随准星转向，确认前可检查队友是否脱险。空地也可落牌，本次不会架炮。双生花的副圈和水铃的余波不会被诱导。
+
+**击破水铃**　开局依次用「踏浪」「弱点改写」点上方同一只水铃，击破后得一颗[潮珠](TidePreview/pearl.png)。此时「浮游炮」点鲸会打 28，包含基础 10 和潮珠 18。潮珠最多存两颗，可以跨轮保留。下一张命中鲸的牌自动消耗一颗，伤害和削韧各加 18。若先打非攻击牌，则消耗一颗为全队加 16 盾。终结技击破水铃也能拿珠，不会消耗已有的珠子。
+
+**第二阶段**　合拍结束后先完成当前回合。从下一轮起，若两只水铃都被击破，鲸会唤回一只。地面攻击会在每只存活水铃脚下叠加[余波](TidePreview/late.png)，击破对应水铃可消去该圈。多重红区交叠仍只结算一次。
+
+[踏浪](TidePreview/surf.png) · [封招演出](TidePreview/freeze.png) · [交叉火力](TidePreview/salvo.png) · [花信憨挥扇](TidePreview/fan.png) · [银狼终结技](TidePreview/final.png)
+
+## 五场可选挑战
+
+| 首领 | 推荐队伍 | 试试这些应对 |
+| --- | --- | --- |
+| 01 失律司钟人 | 流光、绯弦、澜星 | 先「引星」点首领，再用[弧月斩](TidePreview/clock.png)和「穿光」。两只时之楔倒下，首领剩 446 / 500，全队躲开落钟。追魂针会跟人。 |
+| 02 枕潮鲸 | 公式憨、银狼、迷城骇兔 | 每轮首次用位移从红区移到安全区，额外获得 20 共鸣。第二轮注意浪环的安全内圈。 |
+| [03 蔷薇小王后](TidePreview/garden.png) | 侦探憨、花信憨、雪地狙击 | 双花阵内每人最多受击一次。每只存活的苞苞在回合末为王后回复 8 生命，破韧可中断。击倒苞苞会标记王后。 |
+| 04 熔糖巡犬 | 雨夜工匠、草莓憨、理之律者 | 第一回合用「奶油泡泡」给全队 17 盾。让护盾至少 15 的队员留在冲锋线上，[拦截](TidePreview/guard.png)时全队免伤。没有拦截或打断时，巡犬冲到另一端并改变位置。 |
+| 05 零号方糖 | 银狼、迷城骇兔、草莓憨 | 每只棱镜令首领每次所受牌伤减少 4，最低仍造成 1 伤害。[十字光束](TidePreview/prism.png)对范围内棱镜也造成伤害，上限 18。可以先削血再让光束收尾。 |
+
+**编队**　按 T 打开 12 个独立可玩形态。先选右侧上阵位，再点左侧角色，点已上阵者交换位置。也可一键推荐或随机编队。选好后按「确定阵容」返回选关。自选队会跨关保留，点「推荐队伍」可恢复随关切换。同一角色的造型可作为不同测试单位上阵，正式剧情关系待定。
+
+**三连战**　以选中的首领开场，随后遇到另外两名不同的首领。中途暂停可看路线和已有强化。前两关各从三件强化里选一件，九件中每次提供不同选项。选定后全队满状态进入下一关，强化持续到本轮连战结束。失败可保留强化重试本关。连战、阵容和单场最佳回合数仅保留在本次 Play 中。
+
+**进阶**　首领生命提高 20%，韧性增加 20，随从生命增加 6。首领攻击时会对全队追加 16 伤害，右上角单独显示。三人接力、破韧、封招或成功拦截均可取消。普通模式适合先看配合。
+
+## 操作与规则
+
+| 操作 | 效果 |
 | --- | --- |
-| 看牌、选择 | 悬停快速看对应角色立绘，点牌或按 1～5 锁定。移动光标时保持已选角色，立绘和镜头不会跟着预览目标切换。 |
-| 瞄准 | 直接拖牌到目标，或点牌再点击战场。扇形、直线、圆形和落点随鼠标更新。Tab 切换锁定目标，Enter 或再次点牌确认。右键或 Esc 取消，不扣点数。 |
-| 出手 | 确认后镜头跟拍，结束后回到全场。暂停菜单可关闭跟拍。红色区域在回合末结算，锁定攻击会追踪角色。 |
-| 资源 | 三名角色共用 4 点行动点，每轮抽 5 张。未选牌时按空格结束回合。每花 1 点获得 10 共鸣，削空韧性会打断首领本轮行动并增加 20 共鸣。 |
-| 终结技 | 共鸣满 100 后点头像或按 Q、W、E 预览，确认后分别发动单体、群攻或群疗加护盾。 |
-| 半血逆奏 | 看到光环与金圈重合时点鼠标或按空格，共三拍。每次成功造成 12 伤害并为全队增加 6 护盾。全部错过也能继续。 |
-| 选项 | F1 查看指南，M 切换声音，右上可快放或暂停。结算后可再战或回标题。 |
+| 选关 1～5、T、Enter、C | 依次对应选首领、打开编队、开始单场、开始三连战。 |
+| 战斗中选牌或按 1～5 | 悬停看角色，点击锁定。瞄准时镜头固定，直线、扇形、圆形、命中者与落点随鼠标更新。 |
+| 点目标、拖放、Enter、Tab | 点击或拖向目标施放。可用 Tab 换目标，Enter 或再次点牌确认。右键或 Esc 取消。确认后镜头跟拍，动作结束保留新站位。 |
+| F | 选牌后切换原牌与变奏。牌面和实际命中、落点、危险区一起更新。条件未满足时右侧显示原因。编队和牌堆中按 F 只切换说明。 |
+| D、R | D 查看各技能在手、待抽和已弃的数量。每轮可免费换一张，按 R 再选牌，已选中时按 R 直接换。 |
+| 行动点与接力 | 三人共享 4 点，首轮保证三人都有牌，之后每轮抽 5 张。三人同轮各出过牌返还 1 点，每轮一次。未选牌时按空格结束回合。 |
+| 共鸣与破韧 | 每花 1 点获 10 共鸣，削空韧性取消首领本轮动作并增加 20 共鸣。满 100 后点头像或按 Q、W、E 预览终结技，再次确认。终结技不耗行动点。 |
+| 半血合拍 | 等外圈与金圈重合时点鼠标或按空格，共三次。每次成功造成 12 伤害并给全队 6 盾。错过也可继续，保留本轮预警、手牌与行动点。 |
+| F1、M、Esc | 查看指南、切换声音、取消或暂停。右上可快放，暂停菜单可关跟拍。 |
 
-## 设计与维护
+## 验证与维护 · 2026-12-30
 
-用户认可本次三人战斗的整体设计方向。选牌先看范围、确认再跟拍，以及选中卡牌时展示对应角色立绘，均为明确要求。流光、绯弦、澜星与首领均为测试设定。当前是一场独立遭遇，未接入主线、正式角色、长期构筑或存档。选牌立绘为透明插画配合进退场效果，终结技使用独立横幅。音频包含交互、打击与钟声反馈，未包含配乐。
+使用 Unity 2022.3.62f2 在独立副本中进入 Play。临时测试脚本调用游戏的实际输入处理、瞄准、演出与结算逻辑，截图来自 Game 视图。没有向游戏中添加自动出牌功能。测试结果如下。
 
-- [入口与流程](TrailsOfHanser/Assets/BossTrial/Scripts/EclipseTrial.cs) 只在战斗场景启动。编辑态场景文件保持原有结构。
-- [战斗规则](TrailsOfHanser/Assets/BossTrial/Scripts/BattleModel.cs) 与[技能判定](TrailsOfHanser/Assets/BossTrial/Scripts/SkillPlan.cs) 共用命中名单和落点。贴边避让只改变收招位置，攻击方向仍由玩家决定。
-- [场地与相机](TrailsOfHanser/Assets/BossTrial/Scripts/TrialStage.cs)、[范围绘制](TrailsOfHanser/Assets/BossTrial/Scripts/TrialRanges.cs)、[选牌界面](TrailsOfHanser/Assets/BossTrial/Scripts/TrialHUD.cs) 及[素材与生成说明](BossTrialArt.md)可分别迭代。
+| 分辨率 | 测试内容 | 通过的检查 |
+| --- | --- | --- |
+| 1920 × 1080 | 编队与牌堆对照，五关入场，36 种变奏逐张施放，检查动作帧、消耗、落点和牌数。部分条件用测试场景预置印记、炮弹或护盾。 | 786 |
+| 1280 × 720 | 五关普通、进阶枕潮鲸、三连战。第二关故意战败，确认保留上一关强化再打通。 | 1,004 |
+| 1280 × 720 | 拖放、选牌镜头、伤害与封招切换、诱导空地、潮珠、聚怪横扫、拦截、重试和结算。 | 204 |
 
-## 验证记录 · 2026-12-29
+三组共 1,994 项检查。13 次完整结算中有 11 胜和两次刻意空过回合的失败。另以交付工程的 Assets、Packages 和 ProjectSettings 创建无缓存副本，不含临时测试脚本，编译后打开构建索引 0 的战斗场景并确认主相机。逐项比对三处的 147 份 Assets 文件，内容一致。以上为自动化验证，实际手感与平衡仍待玩家试玩。
 
-在 Windows 的 Unity 2022.3.62f2 独立副本内进入 Play。最终界面在 1920 × 1080 的测试中完成 4 场，394 项运行时检查通过。覆盖 9 张技能牌、3 种终结技、选牌立绘切换与锁定、空地转向、取消、拖放、确认跟拍、位置保留、击破、三拍全中与全失、胜负、重试和返回标题。三局胜利分别用了 6、8、9 回合，跳过行动的一局在第 5 回合战败。以上使用临时输入脚本触发实际操作处理逻辑，不代表玩家胜率。上图为 Game 视图实机截图。
+规则层测试在仓库根目录用 PowerShell 7 运行。每组 36 场时共 220 种队伍 × 5 个首领 × 2 档难度 × 36 场。此次通过 79,200 场，包含 2,049,531 次有效出牌，其中 296,119 次使用变奏。覆盖 36 张基础技能牌及对应的 36 种变奏、12 个终结技和 10 种首领意图。检查预览与实际危险区、伤害、空放、落点、队员倒下与归队、费用、换牌、强化保留和胜负。规则层测试不启动 Unity。
 
-另以 5,000 场规则模拟检查空放、贴边、伤害、扣费及落点，147,747 次直接指定敌人的判定未发生目标漏判。旧 HTML 测试不计入本版结果。
+~~~powershell
+pwsh -NoProfile -File .\Unity\Tests\Check-BattleRules.ps1 -RunsPerTeam 36
+~~~
+
+- [变奏与潮珠](TrailsOfHanser/Assets/BossTrial/Scripts/Variations.cs) · [角色、卡牌与首领表](TrailsOfHanser/Assets/BossTrial/Scripts/Roster.cs) · [战斗结算](TrailsOfHanser/Assets/BossTrial/Scripts/BattleModel.cs) · [技能判定](TrailsOfHanser/Assets/BossTrial/Scripts/SkillPlan.cs) · [首领预警](TrailsOfHanser/Assets/BossTrial/Scripts/BossPatterns.cs) · [连战与强化](TrailsOfHanser/Assets/BossTrial/Scripts/TrialRules.cs)
+- [启动与操作流程](TrailsOfHanser/Assets/BossTrial/Scripts/EclipseTrial.cs) · [选关与编队](TrailsOfHanser/Assets/BossTrial/Scripts/TrialLobby.cs) · [场地与相机](TrailsOfHanser/Assets/BossTrial/Scripts/TrialStage.cs) · [范围](TrailsOfHanser/Assets/BossTrial/Scripts/TrialRanges.cs) · [战斗界面](TrailsOfHanser/Assets/BossTrial/Scripts/TrialHUD.cs) · [规则测试源码](Tests/BattleRegression.cs)
+- [本轮 24 张图、来源与提示词](TideArt.md)。五关各有对应的场地和敌方造型。12 个角色都有待机与出手姿态，推荐队的三人另有独立选牌立绘。保留操作、打击和钟声音效，未加入配乐。当前挑战独立于主线，没有跨次存档。[上版 Q 版素材](ChallengeArt.md)与[原单场记录](BossTrialArt.md)保留供比对。
+
+## 换电脑
+
+先按[换机步骤](../docs/development-handoff.md#4-在其他电脑取得项目)取得包含所需版本的提交。Hub 添加的目录是 `Unity/TrailsOfHanser`，该级直接包含 `Assets`、`Packages` 和 `ProjectSettings`。Codex 打开整个仓库。未推送的本地扩展不会随拉取传输。
 
 从仓库根目录管理 Git。工程的 `Assets` 及其 `.meta`、`Packages` 和 `ProjectSettings` 一同纳入版本控制。当前包锁仅引用内置模块。[忽略规则](TrailsOfHanser/.gitignore) 排除导入缓存、日志、用户配置、IDE 文件和构建产物。
 

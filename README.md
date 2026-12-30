@@ -4,7 +4,7 @@
 
 ## 打开 Unity 工程
 
-用 Unity Hub 添加仓库下的 [`Unity/TrailsOfHanser`](Unity/TrailsOfHanser/)，选择 **Unity 2022.3.62f2**。导入完成后点 **Trails of Hanser → 打开战斗场景**。按 Play 后点 **开始挑战**，即可试玩三人卡牌 Boss 战「失律司钟人」。详见[换机说明与运行画面](Unity/README.md)。
+用 Unity Hub 添加仓库下的 [`Unity/TrailsOfHanser`](Unity/TrailsOfHanser/)，选择 **Unity 2022.3.62f2**。导入完成后点 **Trails of Hanser → 打开战斗场景**。按 Play 后可选 **单场挑战** 或 **三连战**。建议先用推荐队伍试第二关「枕潮鲸」。详见[换机说明与运行画面](Unity/README.md)。
 
 ## 换机与多窗口协作
 
@@ -14,11 +14,13 @@
 请按 docs/team.md 恢复项目窗口。当前对话担任 00 项目管理（PM），在这个本地项目中查重并创建缺少的 01～05 独立长期对话，保留已有窗口。完成后列出入口和首要任务，只读盘点，不改项目文件。
 ~~~
 
-## 当前进度 · 2026-12-29
+## 当前进度 · 2026-12-30
 
-用户认可本次三人 Boss 战的整体设计方向，确认选牌先看范围、出手后镜头再跟进，并要求显示对应角色的大幅立绘。[Unity 试玩](Unity/README.md)已实现并经过 Play 模式验证。三位测试角色、数值与当前立绘仍可迭代，尚未接入主线。05 程序已启动，首轮七张旧美术试稿保持停用。
+用户认可三人同场、选牌看范围、确认后跟拍和左侧立绘。当前优先验证玩法，角色采用头身比例更自然的非写实动漫小人。[Unity 独立挑战](Unity/README.md)已有 12 个可玩形态、36 张技能牌及各自的变奏、12 个终结技、5 名两阶段首领和可选三连战。选牌后按 **F** 对照变奏，全队每轮可用一次。枕潮鲸新增水铃余波和潮珠，推荐先试[改引红区](Unity/TidePreview/decoy.png)和[耗印封招](Unity/TidePreview/seal.png)。
 
-[战场全景](Unity/BossTrialPreview/field.png) · [选牌与立绘](Unity/BossTrialPreview/sword.png) · [出手跟拍](Unity/BossTrialPreview/follow.png)
+Unity Play 与规则回归已通过，玩法、数值及画风仍待本人试玩。05 程序已启动，战斗尚未接入主线，首轮七张旧美术试稿保持停用。
+
+[首领选择](Unity/TidePreview/menu.png) · [自由编队](Unity/TidePreview/team.png) · [战斗预览](Unity/TidePreview/cards.png) · [强化三选一](Unity/TidePreview/rewards.png)
 
 - 探索时通过角色卡获得拟态能力，用于解谜和原野战斗。普通小怪可以直接击杀或通过 QTE 切入回合制，精英怪与 Boss 必须进入回合制。
 - 回合制由毛怪与两名幻化伙伴同场作战。采用无网格的 2.5D 战场，出牌驱动能力位移，角色按需自动接近目标。试玩采用共享 4 点行动点，每轮抽 5 张，正式构筑和成长规则待定。

@@ -9,6 +9,7 @@ namespace Hanser.Battle
             Dust(.72f);
             if(page!=Page.Fight) return;
             var a=act;
+            DroneDisplay(a);
             if(a==null)
             {
                 UnitLabels();
@@ -23,19 +24,20 @@ namespace Hanser.Battle
                 finish=GroundPoint(V(a.plan.pointX,a.plan.pointZ))-V(0,a.skill==6?28:62);
             float wind=a.Wind, tail=a.Tail;
             float bright=Mathf.Sin(a.Progress*Mathf.PI);
-            if(a.move==Move.Skill)
+            bool signature=Signature(a,start,finish);
+            if(a.move==Move.Skill && !signature)
             {
                 Glow(start,255,A(tone,.62f*bright));
                 switch(a.skill)
                 {
                     case 0:
                     case 1:
-                        Vector2 origin=GroundPoint(a.before[0].p)-V(0,71);
+                        Vector2 origin=GroundPoint(a.before[caster].p)-V(0,71);
                         Beam(origin,start,24,tone,bright);
                         if(wind>.52f) Cut(finish,(wind-.52f)*.64f+tail*.69f,tone,a.skill==1);
                         break;
                     case 2:
-                        Barrier(0,wind,tail,Ice);
+                        Barrier(caster,wind,tail,Ice);
                         break;
                     case 3:
                     case 5:
@@ -45,6 +47,14 @@ namespace Hanser.Battle
                             Bolt(start+V(32,-8),finish,wind,tone,19,1-tail,-85);
                             Bolt(start+V(32,5),finish,wind,tone,19,1-tail,85);
                         }
+                        break;
+                    case 9:
+                        Vector2 beamTip=GroundPoint(a.before[caster].p+V(a.plan.dirX,a.plan.dirZ)*a.plan.length);
+                        Beam(start,Vector2.Lerp(start,beamTip-V(0,39),S(wind*1.3f)),52,tone,bright);
+                        break;
+                    case 10:
+                        Bolt(start,finish,wind,Ice,32,1-tail,-185);
+                        Dial(finish,95*wind,A(Ice,1-tail),wind*3);
                         break;
                     case 4:
                         Rain(finish,wind,tail,16);
@@ -63,20 +73,22 @@ namespace Hanser.Battle
                         break;
                 }
             }
-            if(a.move==Move.Final)
+            if(a.move==Move.Final && !signature)
             {
                 float p=S((wind-.59f)*2.44f);
-                if(caster==0 && p>0)
+                var f=b.Hero(caster).final;
+                if(f.single>0 && p>0)
                 {
                     Beam(start,finish,84,tone,bright);
                     Cut(finish,p*.33f+tail*.6f,tone,true);
                     Cut(finish+V(-50,30),p*.48f+tail*.48f,Gold,false);
                 }
-                if(caster==1)
+                if(f.area>0)
                     for(int i=3;i<6;i++) if(a.before[i].hp>0) Rain(centers[i],p,tail,14);
-                if(caster==2)
+                if(f.shield>0 || f.heal>0 || b.Has(Charm.Star))
                     for(int i=0;i<3;i++) if(b.units[i].Alive) Barrier(i,p,tail,Ice);
             }
+            if(!signature && (a.move==Move.Skill || a.move==Move.Final)) PartnerEffects(a,start,finish);
             if(a.move==Move.Clock) BossEffects(a,bright);
             if(a.move==Move.Echo)
             {
@@ -95,7 +107,7 @@ namespace Hanser.Battle
                 int diff=u.hp-a.before[i].hp;
                 int shieldChange=u.shield-a.before[i].shield;
                 bool resummon=i>Boss && a.before[i].hp<=0 && u.Alive;
-                bool guarded=a.move==Move.Clock && i<Boss && a.atRisk[i] && diff==0;
+                bool guarded=a.move==Move.Clock && i<Boss && (a.atRisk[i] || a.extra>0) && diff==0;
                 bool affected=diff!=0 || shieldChange>0 || guarded;
                 if(!affected) continue;
                 Color hue=diff<0 ? i<Boss?Red:tone : guarded || shieldChange>0 ? Ice : Green;
@@ -114,6 +126,14 @@ namespace Hanser.Battle
             }
         }
 
+        int ForecastDamage(int index)
+        {
+            if(!b.units[index].Alive) return 0;
+            var warning=b.Forecast(preview);
+            if(!warning.Attacks || warning.blocked) return 0;
+            int bonus=b.expert && b.distinct<3 && !(preview!=null && preview.useful && preview.relay)?16:0;
+            return (b.AtRiskAfter(preview,index)?warning.damage:0)+bonus;
+        }
         void UnitLabels()
         {
             for (int i=0;i<6;i++)
@@ -124,17 +144,24 @@ namespace Hanser.Battle
                 if(i>Boss && (preview==null || !preview.hit[i]))
                 {
                     float y=p.y+1;
+                    if(b.LaserHits(i,preview))
+                    {
+                        Soft(Mid(p.x,y+37,125,29),A(Night,.84f));
+                        Label(p.x,y+37,"光束 −"+Mathf.Min(18,b.Forecast(preview).damage),16,Gold,true);
+                    }
                     Rect r=Mid(p.x,y,124,40);
                     Box(r,A(Night,.82f));
-                    Label(p.x,y-6,"时之楔   "+u.hp,16,White,true);
+                    Label(p.x,y-6,u.name+"   "+u.hp,16,White,true);
                     Bar(R(p.x-52,y+9,104,5),u.hp/(float)u.maxHp,Amber,delayed[i]);
                 }
                 if(i<Boss)
                 {
-                    bool threatened=b.Threatened(i);
+                    int damage=ForecastDamage(i);
+                    bool stopped=b.Threatened(i) && b.Forecast(preview).blocked;
+                    bool threatened=damage>0;
                     float y=Mathf.Min(617,p.y+19);
-                    string status=threatened ? "预警 "+b.intent.damage : u.name;
-                    Color c=threatened ? Hex(0xffadb0):Tones[i];
+                    string status=stopped?"拦截中":threatened ? "预警 "+damage : u.name;
+                    Color c=stopped?Green:threatened ? Hex(0xffadb0):Tones[i];
                     Box(Mid(p.x,y,90,29),A(threatened?Hex(0x671c35):Night,.88f));
                     Label(p.x,y-1,status,16,c,true);
                     if(u.shield>0) Barrier(i,1,.61f,Ice);
@@ -146,7 +173,8 @@ namespace Hanser.Battle
                     Label(c.x,c.y-1,"印",18,White,true);
                 }
                 if(pointed==i && pick<0 && i>Boss)
-                    Ribbon("时之楔会增强首领的攻击，消灭后立即降低本轮伤害",551,Amber);
+                    Ribbon(u.name+"会增强首领攻击。"+(b.stage==1?"击破获得一颗潮珠，消除对应余波":b.stage==2?"每只额外回复首领 8 生命":b.stage==4?
+                        "每只为首领吸收 4 点单次牌伤":"消灭后立即降低本轮伤害"),511,Amber);
             }
         }
         readonly Vector2[] tagPositions=new Vector2[6];
@@ -165,7 +193,8 @@ namespace Hanser.Battle
         {
             if(preview==null) return;
             tagCount=0;
-            int id=preview.skill, owner=id/3;
+            Card skill=preview.card;
+            int id=skill.shape, owner=skill.owner;
             Vector2 land=V(preview.x,preview.z);
             var start=Pos(b.units[owner]);
             Color c=Tones[owner];
@@ -178,9 +207,9 @@ namespace Hanser.Battle
             if((land-start).sqrMagnitude>.08f)
             {
                 var q=GroundPoint(land);
-                bool circle=b.intent.kind==1;
-                bool risk=circle && Vector2.Distance(land,V(b.intent.x,b.intent.z))<=b.intent.radius;
-                string label=risk ? "留在危险区":circle && b.Threatened(owner) ? "脱离落钟":"落点";
+                bool circle=b.intent.Area;
+                bool risk=b.AtRiskAfter(preview,owner);
+                string label=preview.intercept?"拦截冲锋":preview.surf?"乘浪 +20":risk ? "仍会受击":circle && b.Threatened(owner) ? "避开攻击":"落点";
                 float y=q.y+25;
                 Box(Mid(q.x,y,103,29),A(Night,.92f));
                 Label(q.x,y-1,label,17,risk?Red:c,true);
@@ -189,7 +218,9 @@ namespace Hanser.Battle
             {
                 if(!preview.hit[i]) continue;
                 Unit u=b.units[i];
-                int value=Power[id]+(id==5 && u.mark>0 ? 24 : 0);
+                int value=preview.value[i];
+                if(id==8 || id==2) value+=preview.pearlGuard;
+                if(id==8 || id==2) value+=i==owner?skill.self+(preview.moveBonus?8:0):0;
                 if(id==7) value=Mathf.Min(value,u.maxHp-u.hp);
                 bool lethal=i>=Boss && u.hp<=value;
                 Color mark=lethal ? Hex(0xff8894) : i>=Boss ? Gold : Green;
@@ -204,7 +235,7 @@ namespace Hanser.Battle
                 }
                 string amount=i>=Boss?"−"+value+(lethal?" 击杀":""):
                     id==7?"生命 +"+value:"护盾 +"+value;
-                float y=i==Boss ? Mathf.Max(149,target.yMin-16) : Mathf.Max(135,target.yMin-25);
+                float y=i==Boss ? Mathf.Max(171,target.yMin-16) : Mathf.Max(135,target.yMin-25);
                 Vector2 anchor=PositionTag(V(centers[i].x,y)); y=anchor.y;
                 Box(Mid(anchor.x,y,lethal || i<Boss?115:77,34),A(Night,.9f));
                 Label(anchor.x,y-1,amount,19,mark,true);
@@ -222,7 +253,20 @@ namespace Hanser.Battle
             float w=a.Wind, t=a.Tail;
             Vector2 c=centers[Boss];
             int type=a.warning.kind;
+            if(a.warning.blocked)
+            {
+                for(int n=0;n<3;n++)
+                    if(a.atRisk[n] && a.before[n].shield>=15)
+                    {
+                        Bolt(c,centers[n],w,Amber,58,1-t);
+                        Barrier(n,1,t,Ice);
+                        if(a.struck) Burst(centers[n],t,Green,false);
+                    }
+                return;
+            }
             if(type==4) { Spiral(c,w+t,Gold); return; }
+            if(b.stage==1) Breaker(a);
+            else EnemyAccent(a);
             Dial(c,Mathf.Lerp(119,69,w),A(Red,.72f*(1-t)),w*1.7f);
             Glow(c,340,A(Red,.63f*intensity));
             if(type==3)
@@ -243,11 +287,47 @@ namespace Hanser.Battle
                 Beam(p-V(0,610),p-V(0,610*(1-w*w)),97+70*w,Red,intensity*(1-t));
                 if(a.struck) Burst(p,t,Red,true);
             }
-            if(type<3)
+            if(type>=5)
+            {
+                var hit=a.warning;
+                var spot=GroundPoint(V(hit.x,hit.z));
+                if(type==5)
+                {
+                    var tip=GroundPoint(V(hit.endX,hit.endZ));
+                    Bolt(spot,tip,w,b.stage==1?Ice:Amber,120,1-t);
+                    if(a.struck) Beam(spot,tip,153,Red,1-t);
+                }
+                else if(type==6)
+                {
+                    float r=hit.radius*175*zoom*S(w);
+                    Tex(ring,Mid(spot.x,spot.y,r,r*.77f),A(Ice,1-t));
+                }
+                else if(type==7)
+                {
+                    Spiral(spot,w+t,Red);
+                    Spiral(GroundPoint(V(hit.endX,hit.endZ)),w+t,Red);
+                }
+                else if(type==8)
+                {
+                    Beam(GroundPoint(V(-7,hit.z)),GroundPoint(V(7,hit.z)),w*143,Red,intensity);
+                    Beam(GroundPoint(V(hit.x,-3.8f)),GroundPoint(V(hit.x,3.8f)),w*169,Red,intensity);
+                }
+                else if(type==9)
+                {
+                    for(int n=-4;n<=4;n++)
+                    {
+                        Vector2 d=Dir(Mathf.Atan2(hit.dirZ,hit.dirX)+hit.angle*n*.24f);
+                        Beam(c,GroundPoint(V(hit.x,hit.z)+d*hit.radius*S(w)),76,Amber,intensity);
+                    }
+                }
+            }
+            if(a.extra>0 && a.struck)
+                for(int i=0;i<3;i++) if(a.before[i].hp>0) Burst(centers[i],t,Red,false);
+            if(a.warning.Attacks)
             {
                 for(int i=0;i<3;i++) if(a.atRisk[i])
                 {
-                    if(type!=1) Bolt(c,centers[i],w,Red,34,1-t,-119);
+                    if(type<3 && type!=1) Bolt(c,centers[i],w,Red,34,1-t,-119);
                     if(a.struck && a.before[i].shield>0) Barrier(i,1,t,Ice);
                 }
             }
@@ -264,19 +344,46 @@ namespace Hanser.Battle
                 Box(Canvas,A(Night,.63f*appear*(1-exit)));
                 alpha=appear*(1-exit);
                 Rect artBand=R(start,201,W,493);
-                Crop(trinity,artBand,.011f+(1-t)*.008f,a.owner/3f+.015f,.97f,.299f,Color.white);
-                Tex(fadeDown,R(start,364,W,330),A(Night,.94f));
+                Box(artBand,Bases[a.owner]);
+                Tex(fadeSide,artBand,A(Ink,.88f));
+                Glow(V(start+481,439),975,A(color,.85f));
+                for(int j=0;j<18;j++)
+                {
+                    float x=start+1500*P(.31f*j+t*1.82f);
+                    float y=239+404*P(j*.7141f);
+                    Beam(V(x-175,y+20),V(x+141,y-36),8+j%6,A(color,.84f),.82f);
+                }
+                Dial(V(start+513,447),206,A(color,.8f),-t*.9f,35);
+                Stamp(heroes[b.team[a.owner]],Mid(start+506,445,482,482),Color.white);
                 Box(R(start,200,W,3),Gold); Box(R(start,694,W,3),Gold);
-                Box(Mid(start+1194,510,300,41),A(Night,.82f));
-                Label(start+1194,510,"共 鸣 终 结     /     "+b.units[a.owner].name,26,color,true);
-                Label(start+1194,590,a.name,74,White,true,true);
+                Soft(Mid(start+1098,341,332,48),A(Night,.9f));
+                Label(start+1098,341,"共鸣终结     /     "+b.units[a.owner].name,25,color,true);
+                Label(start+1098,448,a.name,79,White,true);
+                Label(start+1098,553,FinalHelp(a.owner),23,White,true);
                 alpha=1;
                 return;
             }
             if(a.broke) Ribbon("韧性击破    ·    本轮攻击已打断    /    共鸣 +20",697,Gold);
-            else if(a.move==Move.Echo) Ribbon("逆奏  "+hits+" / 3     ·     首领 −"+hits*12+"     /     全队护盾 +"+hits*6,697,Gold);
-            else if(a.move==Move.Clock && a.struck && a.warning.kind==1 && !a.atRisk[0] && !a.atRisk[1] && !a.atRisk[2])
-                Ribbon("落钟未命中    ·    成功闪避",697,Green);
+            else if(a.move==Move.Echo) Ribbon("合拍  "+hits+" / 3     ·     首领 −"+hits*12+"     /     全队护盾 +"+hits*6,697,Gold);
+            else if(a.move==Move.Clock && a.extra>0)
+                Ribbon(a.name+"    /    全队追加 "+a.extra+" 点伤害",697,Red);
+            else if(a.move==Move.Clock && a.warning.blocked)
+                Ribbon("护盾拦截    ·    冲锋停止，全队免伤",697,Green);
+            else if(a.move==Move.Clock && a.struck && a.warning.Area && !a.atRisk[0] && !a.atRisk[1] && !a.atRisk[2])
+                Ribbon(a.name+"未命中    ·    成功闪避",697,Green);
+            else if(a.plan!=null && a.struck && a.plan.Varied)
+                Ribbon("变奏   ·   "+a.name+"     /     "+a.plan.card.brief+(a.plan.relay?"    接力 +1":""),693,Gold);
+            else if(a.plan!=null && a.struck && a.plan.surf)
+                Ribbon("乘浪    ·    躲开红区，共鸣 +20"+(a.plan.relay?"    /    接力 +1":""),697,Ice);
+            else if(a.plan!=null && a.struck && a.plan.blossom)
+                Ribbon("苞苞凋落    ·    王后被标记"+(a.plan.relay?"    /    接力 +1":""),697,Gold);
+            else if(a.struck && b.stage==1 && a.move!=Move.Clock &&
+                (a.before[4].hp>0 && !b.units[4].Alive || a.before[5].hp>0 && !b.units[5].Alive))
+                Ribbon("击破水铃    ·    潮珠 × "+b.pearls+"    /    下次击鲸增强，或用辅助牌获得群盾",697,Gold);
+            else if(a.plan!=null && a.plan.relay && a.struck)
+                Ribbon("三人接力    ·    行动点 +1"+(b.Has(Charm.Duet)?"    /    全队护盾 +12    共鸣 +20":""),698,Gold);
+            else if(a.plan!=null && a.plan.follow && a.struck)
+                Ribbon(a.name+"    /    炮圈追击 +"+b.BonusHit,690,Ice);
             else Ribbon(b.units[a.owner].name+"     /     "+a.name,666+64*SmoothShot(),color);
         }
 
