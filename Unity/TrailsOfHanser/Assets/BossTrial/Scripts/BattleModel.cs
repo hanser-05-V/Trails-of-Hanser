@@ -14,14 +14,33 @@ namespace Hanser.Battle
     public class Card
     {
         public int id, owner, cost, target;
-        public string name, description;
+        public string name, description, brief;
+        public int shape, power, stagger, burst, charge, partyHeal, partyShield, weaken, self;
+        public bool mark;
+        public Cadenza variation;
+        public float radius;
+        public bool Attacks => shape!=2 && shape!=7 && shape!=8;
+        public bool Moves => shape>=0 && shape<=3;
+        public Card ForSlot(int index)
+        {
+            var card=(Card)MemberwiseClone();
+            card.id=index;
+            card.owner=index/3;
+            return card;
+        }
     }
 
     public class Intent
     {
         public string name, description;
         public int kind, target = -1, damage;
-        public float x, z, radius;
+        public float x, z, radius, inner, endX, endZ, dirX, dirZ, angle, length;
+        public bool Area => kind==1 || kind>=5;
+        public bool Attacks => kind!=3 && kind!=4;
+        public bool blocked, sealedMove, decoy;
+        public int ripples;
+        public float leftX, leftZ, rightX, rightZ;
+        public Intent Copy() => (Intent)MemberwiseClone();
     }
 
     // 单场战斗。手牌中保存技能 ID，外部操作使用手牌下标。所有坐标为战场坐标。
@@ -42,33 +61,38 @@ namespace Hanser.Battle
         readonly List<int> discard = new List<int>();
         int phaseStart, baseDamage, wedgeBonus;
 
-        public BattleModel(int seed = 1)
+        public BattleModel(int seed=1,int[] team=null,int encounter=0,bool expert=false,int charms=0)
         {
-            random = new Random(seed);
-            units = new[]
+            if(encounter<0 || encounter>=Roster.Stages.Length) throw new ArgumentOutOfRangeException("encounter");
+            stage=encounter;
+            this.expert=expert;
+            this.charms=charms;
+            this.team=(int[])(team??Stage.recommended).Clone();
+            if(this.team.Length!=3 || new HashSet<int>(this.team).Count!=3 ||
+                Array.Exists(this.team,k=>k<0 || k>=Roster.Heroes.Length))
+                throw new ArgumentException("需要三名不同的队员","team");
+            random=new Random(seed);
+            units=new[]
             {
-                Fighter(0, "流光", 108, -1.18f, -0.73f),
-                Fighter(1, "绯弦", 84, -3.58f, 1.52f),
-                Fighter(2, "澜星", 90, 1.48f, -2.38f),
-                Fighter(3, "失律司钟人", 500, 2.42f, 1.19f),
-                Fighter(4, "时之楔", 34, -.65f, 2.51f),
-                Fighter(5, "时之楔", 34, -4.52f, -1.33f)
+                Fighter(0, Hero(0).name, Hero(0).hp, -1.18f, -.73f),
+                Fighter(1, Hero(1).name, Hero(1).hp, -3.58f, 1.52f),
+                Fighter(2, Hero(2).name, Hero(2).hp, 1.48f, -2.38f),
+                Fighter(3, Stage.name, Stage.hp*(expert?120:100)/100, 2.42f, 1.19f),
+                Fighter(4, Stage.minion, Stage.addHp+(expert?6:0), -.65f, 2.51f),
+                Fighter(5, Stage.minion, Stage.addHp+(expert?6:0), -4.52f, -1.33f)
             };
-            cards = new[]
+            cards=new Card[9];
+            for(int i=0;i<9;i++)
             {
-                Skill(0, 1, 1, "穿光", "穿越目标，沿途敌人受到20伤害"),
-                Skill(1, 2, 1, "弧月斩", "接近目标，扇形范围内造成25伤害"),
-                Skill(2, 1, 0, "折影", "后撤，本回合自身获得28护盾"),
-                Skill(3, 1, 1, "绯印", "侧移射击，16伤害并标记"),
-                Skill(4, 2, 1, "流火雨", "箭雨覆盖大范围，造成24伤害"),
-                Skill(5, 2, 1, "破晓", "32伤害，引爆标记再加24"),
-                Skill(6, 1, 0, "引星", "牵引时之楔到指定位置，全敌9伤害"),
-                Skill(7, 1, 2, "星愈", "恢复一名友方30生命"),
-                Skill(8, 1, 0, "星幕", "全队获得16护盾，持续本回合")
-            };
-            energy = maxEnergy;
-            poise = maxPoise;
-            hand.AddRange(new[] { 6, 1, 0, 3, 5 });
+                cards[i]=Hero(i/3).deck[i%3].ForSlot(i);
+                variations[i]=Roster.Alternate(this.team[i/3],i);
+            }
+            poise=maxPoise=Stage.armor+(expert?20:0);
+            if(Has(Charm.Encore)) GainCharge(55);
+            if(Has(Charm.Cannon)) Deploy(units[Boss].x,units[Boss].z,2.4f);
+            RoundStart();
+            // 三人首轮均有牌，优先给出可串联的两组基础技能。
+            hand.AddRange(new[]{Opening(2,0),Opening(0,1),Opening(0,0),Opening(1,0),Opening(1,1)});
             foreach (Card card in cards)
             {
                 draw.Add(card.id);
@@ -79,15 +103,16 @@ namespace Hanser.Battle
             PlanAttack();
         }
 
+        static readonly int[,] StartPair=
+        {
+            {0,1},{0,2},{0,2},{0,1},{0,2},{0,1},
+            {0,1},{2,1},{0,1},{0,1},{1,2},{2,1}
+        };
+        int Opening(int slot,int index) => slot*3+StartPair[team[slot],index];
+
         static Unit Fighter(int id, string name, int hp, float x, float z)
         {
             return new Unit { id = id, name = name, hp = hp, maxHp = hp, x = x, z = z };
-        }
-
-        static Card Skill(int id, int cost, int target, string name, string text)
-        {
-            return new Card { id = id, owner = id / 3, cost = cost, target = target,
-                              name = name, description = text };
         }
 
         bool Active { get { return !won && !lost && !interlude; } }
@@ -99,10 +124,12 @@ namespace Hanser.Battle
                    (card.target == 1 ? id >= Boss : id < Boss);
         }
 
-        public bool CanPlay(int handIndex, int targetId)
+        public bool CanPlay(int handIndex, int targetId, bool vary=false)
         {
             if (!Active || handIndex < 0 || handIndex >= hand.Count) return false;
-            Card card = cards[hand[handIndex]];
+            Card card=InSlot(handIndex,vary);
+            if(card==null || (vary && (VariationLock(handIndex)!=null ||
+                card.variation==Cadenza.Freeze && targetId!=Boss))) return false;
             return units[card.owner].Alive && energy >= card.cost && ValidTarget(card, targetId);
         }
 
@@ -124,17 +151,20 @@ namespace Hanser.Battle
         void Landing(int mover, ref float x, ref float z, bool retreat = false)
         {
             float cx = x, cz = z;
-            bool dodge = retreat && intent.kind == 1 && Threatened(mover);
-            for (int i = 0; i <= 36; i++)
+            bool dodge=retreat && intent.Area && Threatened(mover);
+            // 先寻找能脱离预警的空位；无解时优先保证不叠人。
+            for(int pass=dodge ? 0 : 1;pass<=1;pass++)
+            for(int i=0;i<=72;i++)
             {
-                double angle = i * Math.PI / 6;
-                float r = i == 0 ? 0 : 1.4f + (i - 1) / 12 * 0.8f;
-                x = Math.Max(-5.87f, Math.Min(5.87f, cx + r * (float)Math.Cos(angle)));
-                z = Math.Max(-2.85f, Math.Min(2.85f, cz + r * (float)Math.Sin(angle)));
-                float dx = x - intent.x, dz = z - intent.z;
-                if (dodge && dx * dx + dz * dz <= intent.radius * intent.radius) continue;
-                if (Free(mover, x, z)) return;
+                double angle=i*Math.PI/6;
+                float r=i==0 ? 0 : 1.4f+(i-1)/12*.8f;
+                x=Clip(cx+r*(float)Math.Cos(angle),5.87f);
+                z=Clip(cz+r*(float)Math.Sin(angle),2.85f);
+                if(pass==0 && ThreatAt(mover,x,z)) continue;
+                if(Free(mover,x,z)) return;
             }
+            x=units[mover].x;
+            z=units[mover].z;
         }
 
         public void Preview(int handIndex, int targetId, out float x, out float z, out float radius)
@@ -153,50 +183,57 @@ namespace Hanser.Battle
         // 施放时复用瞄准时计算好的几何区域、命中名单和落点。
         public void Play(SkillPlan plan)
         {
-            if (plan == null || !CanPlay(plan.slot, plan.target) || !plan.useful ||
-                hand[plan.slot] != plan.skill) return;
-            Card card = cards[plan.skill];
-            Unit actor = units[card.owner];
-            Unit target = plan.target < 0 ? null : units[plan.target];
-            actor.x = plan.x;
-            actor.z = plan.z;
+            if(plan==null || plan.revision!=Revision || !plan.useful || plan.card==null ||
+               !CanPlay(plan.slot,plan.target,plan.Varied) || InSlot(plan.slot,plan.Varied)!=plan.card ||
+               hand[plan.slot]!=plan.skill) return;
+            Revision++;
+            Card c=plan.card;
+            ResolveVariation(plan);
+            Unit actor=units[c.owner];
+            actor.x=plan.x;
+            actor.z=plan.z;
             hand.RemoveAt(plan.slot);
-            discard.Add(card.id);
-            discardCount = discard.Count;
-            energy -= card.cost;
-            GainCharge(10 * card.cost);
-            switch (card.id)
+            discard.Add(c.id);
+            previousPlay=c.id;
+            discardCount=discard.Count;
+            energy-=c.cost;
+            GainCharge(10*c.cost+c.charge);
+            Rally(c.owner);
+            if(plan.surf)
             {
-                case 0: StrikeArea(plan, 20, 14); break;
-                case 1: StrikeArea(plan, 25, 22); break;
-                case 2: actor.shield += 28; break;
-                case 3:
-                    Hit(target, 16, 10);
-                    if (target.Alive) target.mark = 1;
-                    break;
-                case 4: StrikeArea(plan, 24, 20); break;
-                case 5:
-                    bool marked = target.mark > 0;
-                    target.mark = 0;
-                    Hit(target, marked ? 56 : 32, marked ? 32 : 20);
-                    break;
-                case 6:
-                    for (int i=4; i<=5; i++) if (units[i].Alive)
-                    {
-                        units[i].x=plan.wedgeX[i-4];
-                        units[i].z=plan.wedgeZ[i-4];
-                    }
-                    StrikeArea(plan, 9, 10);
-                    break;
-                case 7: Heal(target, 30); break;
-                case 8: Protect(0, 16); break;
+                rodeWave=true;
+                GainCharge(20);
             }
+            if(c.shape==6)
+            {
+                for(int i=4;i<=5;i++) if(units[i].Alive)
+                {
+                    units[i].x=plan.wedgeX[i-4];
+                    units[i].z=plan.wedgeZ[i-4];
+                }
+            }
+            if(c.Attacks)
+            {
+                attacks++;
+                for(int i=Boss;i<units.Length;i++) if(plan.hit[i])
+                {
+                    Unit foe=units[i];
+                    if(c.burst>0 || c.variation==Cadenza.Freeze) foe.mark=0;
+                    Hit(foe,plan.value[i],plan.stagger);
+                    if(plan.mark && foe.Alive) foe.mark=1;
+                }
+                if(plan.salvo>0) turretCharges=0;
+                else if(plan.follow) turretCharges--;
+                if(c.shape==10) Deploy(plan.pointX,plan.pointZ,plan.radius);
+            }
+            else if(c.shape==7) Heal(units[plan.target],c.power);
+            else if(c.shape==8) Protect(0,c.power);
+            else actor.shield+=c.power;
+            if(plan.moveBonus) actor.shield+=8;
+            units[c.shape==7 ? plan.target : c.owner].shield+=c.self;
+            Protect(c.partyHeal,c.partyShield+plan.pearlGuard);
+            weak+=c.weaken;
             CheckBoss();
-        }
-
-        void StrikeArea(SkillPlan plan, int damage, int stagger)
-        {
-            for (int i=Boss;i<units.Length;i++) if(plan.hit[i]) Hit(units[i],damage,stagger);
         }
 
         public bool CanUltimate(int owner)
@@ -207,13 +244,24 @@ namespace Hanser.Battle
         public void Ultimate(int owner)
         {
             if (!CanUltimate(owner)) return;
-            charge = 0;
-            switch (owner)
+            Revision++;
+            charge=Has(Charm.Encore)?20:0;
+            var f=Hero(owner).final;
+            Unit boss=units[Boss];
+            if(f.revive) Revive();
+            if(f.single>0)
             {
-                case 0: Hit(units[Boss], 80, 30); break;
-                case 1: Area(null, 0, 54, 24); break;
-                case 2: Protect(36, 24); break;
+                int bonus=boss.mark>0 ? f.explode : 0;
+                if(f.explode>0) boss.mark=0;
+                Hit(boss,f.single+bonus,f.stun);
+                if(f.mark && boss.Alive) boss.mark=1;
             }
+            if(f.area>0)
+                for(int i=Boss;i<units.Length;i++) if(units[i].Alive) Hit(units[i],f.area,f.stun);
+            if(f.turret) Deploy(boss.x,boss.z,2.4f);
+            Protect(f.heal,f.shield);
+            if(Has(Charm.Star)) Protect(12,18);
+            weak+=f.weaken;
             CheckBoss();
         }
 
@@ -234,13 +282,6 @@ namespace Hanser.Battle
 
         void GainCharge(int amount) { charge = Math.Min(100, charge + amount); }
 
-        void Area(Unit center, float radius, int damage, int stagger)
-        {
-            for (int i = Boss; i < units.Length; i++)
-                if (units[i].Alive && (center == null || DistanceSq(center.x, center.z, units[i]) <= radius * radius))
-                    Hit(units[i], damage, stagger);
-        }
-
         static void Damage(Unit target, int amount)
         {
             int absorbed = Math.Min(target.shield, amount);
@@ -252,11 +293,18 @@ namespace Hanser.Battle
         void Hit(Unit target, int damage, int stagger)
         {
             Damage(target, damage);
+            if(stage==1 && target.id>Boss && !target.Alive)
+            {
+                pearls=Math.Min(2,pearls+1);
+                intent.ripples&=~(1<<(target.id-4));
+            }
+            if(stage==2 && target.id>Boss && !target.Alive && units[Boss].Alive)
+                units[Boss].mark=1;
             if (target.id != Boss || poise == 0 || !target.Alive) return;
             poise = Math.Max(0, poise - stagger);
             if (poise == 0)
             {
-                intent = new Intent { kind = 4, name = "失衡", description = "本轮停手，充能+20" };
+                intent = new Intent { kind = 4, name = "失衡", description = "本轮停手，共鸣 +20" };
                 GainCharge(20);
             }
         }
@@ -280,112 +328,20 @@ namespace Hanser.Battle
         {
             if (!interlude) return;
             interlude = false;
+            Revision++;
             hits = Math.Max(0, Math.Min(3, hits));
             Damage(units[Boss], 12 * hits);
             Protect(0, 6 * hits);
             CheckBoss();
         }
 
-        public bool Threatened(int unitId)
+        // 只公开各堆剩余的数量，不公开下一张牌的顺序。
+        public int Copies(int id,int pile)
         {
-            if (won || lost || unitId < 0 || unitId >= Boss || !units[unitId].Alive) return false;
-            switch (intent.kind)
-            {
-                case 0: return intent.target == unitId;
-                case 1: return DistanceSq(intent.x, intent.z, units[unitId]) <= intent.radius * intent.radius;
-                case 2: return true;
-                default: return false;
-            }
-        }
-
-        public void EndTurn()
-        {
-            if (!Active) return;
-            if (intent.kind == 3)
-            {
-                for (int i = 4; i < units.Length; i++)
-                {
-                    Unit wedge = units[i];
-                    if (wedge.Alive) continue;
-                    wedge.hp = wedge.maxHp;
-                    wedge.mark = wedge.shield = 0;
-                    wedge.x = i == 4 ? -.65f : -4.52f;
-                    wedge.z = i == 4 ? 2.51f : -1.33f;
-                    Landing(i, ref wedge.x, ref wedge.z);
-                }
-            }
-            for (int i = 0; i < Boss; i++)
-            {
-                if (Threatened(i)) Damage(units[i], intent.damage);
-                units[i].shield = 0;
-            }
-            lost = !units[0].Alive && !units[1].Alive && !units[2].Alive;
-            if (lost) return;
-            if (poise == 0) poise = maxPoise;
-            round++;
-            energy = maxEnergy;
-            Deal();
-            PlanAttack();
-        }
-
-        int Wedges { get { return (units[4].Alive ? 1 : 0) + (units[5].Alive ? 1 : 0); } }
-
-        void PlanAttack()
-        {
-            bool late = phase == 2;
-            int step = late ? (round - phaseStart) % 5 : (round - 1) % 5;
-            int kind;
-            if (late)
-                kind = step == 0 && Wedges < 2 ? 3 : step == 2 ? 1 : step == 3 ? 0 : 2;
-            else
-                kind = step == 0 ? 1 : step == 1 ? 0 : step == 2 && Wedges < 2 ? 3 : 2;
-
-            intent = new Intent { kind = kind };
-            if (kind == 3)
-            {
-                intent.name = "逆时";
-                intent.description = "复生时之楔，最多2只";
-                return;
-            }
-            int focus = kind == 1 ? 0 : (round - 1) % Boss;
-            while (!units[focus].Alive) focus = (focus + 1) % Boss;
-            if (kind == 1)
-            {
-                intent.name = late ? "崩落钟摆" : "落钟";
-                intent.x = units[focus].x;
-                intent.z = units[focus].z;
-                intent.radius = late ? 2.65f : 2.25f;
-                baseDamage = late ? 58 : 38;
-            }
-            else if (kind == 0)
-            {
-                intent.name = late ? "终刻" : "追魂针";
-                intent.target = focus;
-                baseDamage = late ? 52 : 40;
-            }
-            else
-            {
-                intent.name = late ? "丧钟齐鸣" : "震音";
-                baseDamage = late ? 41 : 25;
-            }
-            // 久战后逐步提高压力，时之楔的协击合并在预警内。
-            baseDamage += Math.Max(0, round - 5) * 10;
-            wedgeBonus = (late ? 10 : 8) / (kind == 2 ? 2 : 1);
-            UpdateWarning();
-        }
-
-        void UpdateWarning()
-        {
-            if (intent.kind >= 3) return;
-            if (intent.kind == 0)
-            {
-                intent.x = units[intent.target].x;
-                intent.z = units[intent.target].z;
-            }
-            intent.damage = baseDamage + wedgeBonus * Wedges;
-            string scope = intent.kind == 0 ? "锁定" + units[intent.target].name :
-                           intent.kind == 1 ? "圈内" : "全队";
-            intent.description = scope + intent.damage + "伤害" + (Wedges == 0 ? "" : "（含楔+" + wedgeBonus * Wedges + "）");
+            var source=pile==0?hand:pile==1?draw:discard;
+            int amount=0;
+            for(int n=0;n<source.Count;n++) if(source[n]==id) amount++;
+            return amount;
         }
 
         void Shuffle()
@@ -405,7 +361,7 @@ namespace Hanser.Battle
         {
             discard.AddRange(hand);
             hand.Clear();
-            // 每人六张牌，阵亡后永久移除该角色的牌，单人存活时仍足够发满五张。
+            // 每人六张牌，倒下后暂时移除该角色的牌，单人存活时仍足够发满五张。
             draw.RemoveAll(Unavailable);
             discard.RemoveAll(Unavailable);
             while (hand.Count < 5)

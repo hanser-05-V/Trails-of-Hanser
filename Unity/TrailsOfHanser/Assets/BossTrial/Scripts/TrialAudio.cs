@@ -5,7 +5,7 @@ namespace Hanser.Battle
     public sealed partial class EclipseTrial
     {
         // 本地实时合成非音乐性反馈。音量、暂停只作用于试玩自身的两个声源。
-        enum Cue { Tick, Pick, Open, Swish, Draw, Hit, Crash, Shield, Spark, Bell, Break }
+        enum Cue { Tick, Pick, Open, Swish, Draw, Hit, Crash, Shield, Spark, Bell, Break, Surf, Glitch, Volley }
         AudioSource fx, music;
         AudioClip[] cues;
         bool pausedSound;
@@ -15,7 +15,7 @@ namespace Hanser.Battle
             fx.playOnAwake=false;
             fx.spatialBlend=0;
             fx.volume=.52f;
-            cues=new AudioClip[11];
+            cues=new AudioClip[(int)Cue.Volley+1];
             for(int i=0;i<cues.Length;i++) cues[i]=Effect((Cue)i);
             AudioClip score=Resources.Load<AudioClip>("Eclipse/score");
             if(!score) return;
@@ -50,7 +50,7 @@ namespace Hanser.Battle
             const int sampleRate=24000;
             float length = id==Cue.Tick ? .048f : id==Cue.Pick ? .14f :
                          id==Cue.Bell || id==Cue.Open || id==Cue.Break ? 1.45f :
-                         id==Cue.Crash ? .83f : .53f;
+                         id==Cue.Crash || id==Cue.Surf ? .83f : .53f;
             var samples=new float[(int)(length*sampleRate)];
             var noise=new System.Random((int)id*17+101);
             float last=0, low=0;
@@ -72,6 +72,23 @@ namespace Hanser.Battle
                     case Cue.Swish:
                         sample=(low*1.33f+white*.129f+high*(id==Cue.Draw?.06f:.01f))*
                             Mathf.Exp(-Sqr((t-.39f)*6.7f));
+                        break;
+                    case Cue.Surf:
+                        float spray=Mathf.Exp(-Sqr((t-.16f)*6))+.41f*Mathf.Exp(-Sqr((t-.43f)*6));
+                        sample=low*1.35f*spray + white*.135f*spray+
+                            (.29f*Mathf.Sin(phase*(113-78*t))+.13f*high)*Mathf.Exp(-t*9);
+                        break;
+                    case Cue.Glitch:
+                        float pulse=1-t*1.65f;
+                        float digital=Mathf.Floor((23-t*18)*4)*14;
+                        sample=(.12f*Mathf.Sign(Mathf.Sin(phase*digital))+.09f*high)*
+                            Mathf.Clamp01(pulse)*(i%1700<870?1:.13f)
+                            +.45f*Mathf.Sin(phase*(166-81*t))*Mathf.Exp(-t*9);
+                        break;
+                    case Cue.Volley:
+                        float burst=time%.064f;
+                        sample=(low*1.9f+high*.17f+.39f*Mathf.Sin(2*Mathf.PI*burst*(175-1840*burst)))*
+                            Mathf.Exp(-burst*59-t*6)+low*.67f*Mathf.Exp(-t*4);
                         break;
                     case Cue.Shield:
                     case Cue.Spark:

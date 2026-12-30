@@ -69,6 +69,16 @@ namespace Hanser.Battle
                 Stroke(end+side,end-side,.028f,c);
                 Path(start,end,c,t,.52f);
             }
+            public void RingZone(Vector2 p,float inner,float outer,Color color,float pulse)
+            {
+                for(int j=0;j<96;j++)
+                {
+                    Vector2 d=Dir(j*Mathf.PI/48),e=Dir((j+1)*Mathf.PI/48);
+                    Quad(p+d*inner,p+e*inner,p+e*outer,p+d*outer,A(color,.27f+.12f*pulse),A(color,.32f));
+                }
+                Sector(p,inner,Green,.06f);
+                Sector(p,outer,color,0,0,Mathf.PI,true,pulse);
+            }
             public void Sector(Vector2 p,float radius,Color c,float fill=.18f,float heading=0,
                                float half=Mathf.PI,bool teeth=false,float phase=0)
             {
@@ -132,24 +142,64 @@ namespace Hanser.Battle
                 ink.Stroke(anchor,anchor+Dir(-clock*.87f)*1.31f,.042f,color);
                 ink.Stroke(anchor,anchor+Dir(-clock*.11f)*.92f,.06f,color);
             }
+            if(b.turretCharges>0)
+            {
+                var center=V(b.turretX,b.turretZ);
+                ink.Sector(center,b.turretRadius,Ice,.08f);
+                for(int n=0;n<6;n++)
+                {
+                    Vector2 d=Dir(n*Mathf.PI/3+clock*.7f);
+                    ink.Stroke(center+d*(b.turretRadius-.28f),center+d*b.turretRadius,.085f,Ice);
+                }
+                ink.Sector(center,.39f,Ice,.5f);
+            }
             if(finalPick>=0)
             {
                 for(int i=0;i<6;i++)
                 {
                     if(!b.units[i].Alive) continue;
-                    bool hit=finalPick==0 ? i==Boss : finalPick==1 ? i>=Boss : i<Boss;
+                    var f=b.Hero(finalPick).final;
+                    bool hit=i==Boss && f.single>0 || i>=Boss && f.area>0 ||
+                             i<Boss && (f.heal>0 || f.shield>0 || b.Has(Charm.Star));
                     if(!hit) continue;
                     ink.Sector(Pos(b.units[i]),i==Boss?1.53f:1.06f,Tones[finalPick],.36f,0,Mathf.PI,true);
                 }
                 ink.Present(); return;
             }
-            Intent danger=act!=null && act.move==Move.Clock ? act.warning : b.intent;
+            Intent danger=act!=null && act.move==Move.Clock ? act.warning : b.Forecast(act!=null && !act.struck?act.plan:preview);
             float pulse=Pulse(clock*5);
             if((act==null || !act.struck) && danger!=null)
             {
-                Color alarm=Hex(0xff5364);
+                Color alarm=danger.blocked?Ice:Hex(0xff4054);
                 Vector2 at=V(danger.x,danger.z);
-                if(danger.kind==1)
+                Vector2 end=V(danger.endX,danger.endZ);
+                float r=danger.radius;
+                if(danger.ripples!=0)
+                {
+                    for(int i=0;i<2;i++) if((danger.ripples&(1<<i))!=0)
+                    {
+                        Vector2 q=i==0 ? V(danger.leftX,danger.leftZ) : V(danger.rightX,danger.rightZ);
+                        ink.Sector(q,BattleModel.RippleRadius,Hex(0xff724b),.14f+.12f*pulse,0,Mathf.PI,true,pulse);
+                        ink.Sector(q,BattleModel.RippleRadius*.9f,A(Gold,.71f),0);
+                        ink.Stroke(Pos(b.units[i+4]),q,.04f,Gold);
+                    }
+                }
+                if(danger.kind==5)
+                {
+                    var tip=at+V(danger.dirX,danger.dirZ)*danger.length;
+                    ink.Lane(at,tip,r,alarm,clock);
+                    if(b.stage==3) ink.Sector(end,.5f,alarm,.49f,0,Mathf.PI,true,pulse);
+                }
+                if(danger.kind==6) ink.RingZone(at,danger.inner,r,alarm,pulse);
+                if(danger.kind==7) ink.Sector(end,r,alarm,.23f+.12f*pulse,0,Mathf.PI,true,pulse);
+                if(danger.kind==8)
+                {
+                    ink.Lane(V(-6.75f,at.y),V(6.75f,at.y),r,alarm,clock);
+                    ink.Lane(V(at.x,3.45f),V(at.x,-3.45f),r,alarm,clock);
+                }
+                if(danger.kind==9)
+                    ink.Sector(at,r,alarm,.24f+.13f*pulse,Mathf.Atan2(danger.dirZ,danger.dirX),danger.angle,true,pulse);
+                if(danger.kind==1 || danger.kind==7)
                 {
                     ink.Sector(at,danger.radius,alarm,.19f+.11f*pulse,0,Mathf.PI,true,pulse);
                     ink.Sector(at,danger.radius*(.73f+.24f*P(clock*.62f)),A(alarm,.41f),0);
@@ -167,16 +217,24 @@ namespace Hanser.Battle
             var plan=preview;
             if(act!=null && !act.struck && act.move==Move.Skill) plan=act.plan;
             if(plan==null) { ink.Present(); return; }
-            int owner=plan.skill/3;
+            var card=plan.card;
+            int owner=card.owner;
             Vector2 caster=Pos(b.units[owner]);
             Vector2 land=V(plan.x,plan.z), point=V(plan.pointX,plan.pointZ);
-            Color c=plan.useful ? owner==0 ? Green : owner==1 ? Gold : Ice : Muted;
+            Color c=plan.useful ? card.Attacks?Green:Ice : Muted;
+            if(plan.Varied) c=card.Attacks?Gold:Ice;
             if(act!=null) c=A(c,.66f*(1-act.Wind));
+            if(plan.salvo>0)
+            {
+                Vector2 cannon=V(b.turretX,b.turretZ);
+                ink.Sector(cannon,b.turretRadius,Gold,.18f,0,Mathf.PI,true,pulse);
+                ink.Path(cannon,point,Ice,clock);
+            }
             ink.Sector(caster,.78f,c,.2f,0,Mathf.PI,true,pulse);
 
             if((land-caster).sqrMagnitude>.08f)
             {
-                if(plan.skill!=0) ink.Path(caster,land,c,clock);
+                if(card.shape!=0) ink.Path(caster,land,c,clock);
                 ink.Sector(land,.57f,c,.27f);
                 if(act==null)
                 {
@@ -194,12 +252,18 @@ namespace Hanser.Battle
                 float size=height[owner]*.0106f;
                 Place(selectedGlow,body.transform.position-cam.transform.up*.042f,size*Ratio(owner),size,A(c,.83f));
             }
-            switch(plan.skill)
+            switch(card.shape)
             {
                 case 0:
+                case 9:
                     Vector2 tip=caster+V(plan.dirX,plan.dirZ)*plan.length;
                     ink.Lane(caster,tip,plan.radius,c,clock);
-                    if((tip-land).sqrMagnitude>.12f) ink.Path(tip,land,c,clock);
+                    if(card.variation==Cadenza.Return)
+                    {
+                        Vector2 shift=V(-plan.dirZ,plan.dirX)*plan.radius*.6f;
+                        ink.Path(tip+shift,land+shift,Ice,clock);
+                    }
+                    else if(card.shape==0 && (tip-land).sqrMagnitude>.12f) ink.Path(tip,land,c,clock);
                     break;
                 case 1:
                     ink.Sector(land,plan.radius,c,.3f,Mathf.Atan2(plan.dirZ,plan.dirX),plan.angle,true,pulse);
@@ -212,6 +276,7 @@ namespace Hanser.Battle
                     ink.Sector(point,.81f,c,.21f);
                     break;
                 case 4:
+                case 10:
                     ink.Sector(point,plan.radius,c,.26f,0,Mathf.PI,true,pulse);
                     ink.Sector(point,plan.radius*.64f,A(c,.61f),.04f);
                     ink.Path(caster,point,A(c,.71f),clock,.13f);

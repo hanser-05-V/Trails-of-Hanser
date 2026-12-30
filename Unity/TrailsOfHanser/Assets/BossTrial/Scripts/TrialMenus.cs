@@ -27,65 +27,52 @@ namespace Hanser.Battle
                 Star(V(x,z),4+n*n*16,A(i%3==0?Ice:Gold,fade*power));
             }
         }
-        void Title()
-        {
-            Tex(fadeSide,R(0,0,1140,900),A(Night,.99f));
-            Tex(fadeSide,R(0,0,940,900),A(Ink,.78f));
-            Tex(fadeDown,R(0,466,W,434),A(Night,.9f));
-            Tex(fadeUp,R(0,0,W,180),A(Night,.48f));
-            Dust(1);
-            Dial(V(122,108),35,Gold,-clock*.14f,30);
-            Star(V(122,108),43,Gold);
-            Left(178,94,"憨 之 轨 迹",27,White,true);
-            Left(179,127,"T R A I L S   O F   H A N S E R",13,Gold);
-            Button(SoundBox,muted?"已静音":"声音  开",false,false,18);
-            Rule(129,233,86,Gold);
-            Left(240,232,"秘 境 挑 战    /    蚀 月 钟 庭",21,Gold,true);
-            float reveal=S(pageTime*1.8f);
-            alpha=.72f+.28f*reveal;
-            Text(R(113,244,748,146),"失律司钟人",100,White,TextAnchor.MiddleLeft,true,true,true);
-            Left(132,409,"躲开落钟，击碎时之楔。",26,White);
-            Left(132,450,"在第三声钟响之前，夺回属于你的节拍。",23,Muted);
-            alpha=1;
-            for(int i=0;i<3;i++)
-            {
-                Rect r=R(127+i*179,511,164,80);
-                Box(Pad(r,4),Night);
-                Portrait(i,r,Color.white,.082f);
-                Tex(fadeDown,R(r.x,r.y+34,r.width,46),A(Night,.93f));
-                Stroke(r,A(Tones[i],.83f),1.5f);
-                Left(r.x+10,r.yMax-17,b.units[i].name,18,White,true);
-                Gem(r.xMax-15,r.yMax-16,6,Tones[i]);
-            }
-            Button(StartBox,"开始挑战",true,false,29);
-            Button(GuideBox,"战斗指南",false,false,22);
-            Left(129,759,"按 Enter 开始     ·     单场挑战     /     两个阶段",18,Muted);
-            Rule(124,831,1348,A(Gold,.58f));
-            Right(1471,861,"B O S S    T R I A L      /      0 1",14,Gold);
-        }
-
         void OverlayUI()
         {
             Box(Canvas,A(Night,.8f));
             alpha=1;
+            if(panel==Overlay.Piles) { PilesUI(); return; }
             if(panel==Overlay.Help)
             {
                 Frame(R(207,87,1186,737),Gold);
                 Label(800,146,"战 斗 指 南",40,Gold,true,true);
                 Rule(263,196,1074,Gold);
-                GuideLine(267,243,"01   出牌","每回合抽 5 张，共享 4 点行动点。","点牌或拖牌瞄准。地面亮起后点目标或落点施放。");
-                GuideLine(267,379,"02   移动与防御","红圈在回合结束时落下，位移到圈外就能躲开。","追魂针会锁定角色。护盾能抵挡伤害，回合后清空。");
-                GuideLine(267,515,"03   连携","「引星」聚怪，再瞄准首领用「弧月斩」横扫。","「绯印」给敌人标记，「破晓」引爆追加 24 伤害。");
-                GuideLine(831,243,"04   击破","时之楔会强化首领攻击，摧毁它们可降低伤害。","击破韧性就能打断本轮攻击，并获得 20 共鸣。");
-                GuideLine(831,379,"05   终结技","每花 1 点行动点获得 10 共鸣。满 100 点头像预览。","流光单攻，绯弦群攻，澜星群疗。再次点击确认。");
-                GuideLine(831,515,"06   逆奏","首领半血时，等光环与金圈重合，按空格或点击。","每次成功造成 12 伤害并给全队 6 护盾，失误可继续。");
-                Rule(263,639,1074,A(Gold,.56f));
-                Label(800,681,"1 – 5 选牌    /    Tab 换目标    /    Enter 出牌    /    右键取消    /    空格结束回合    /    Q W E 终结技",19,Muted);
+                GuideLine(267,243,"01   出牌与换牌","共享 4 行动点，每轮发 5 张。点击或拖动瞄准。","按 R 再选牌免费换一张，已选中时按 R 直接换。");
+                GuideLine(267,379,"02   看准预警","红色区域会在回合结束时命中，位移可以躲开。","锁定攻击会跟人。护盾能抵挡伤害，本轮结束清空。");
+                GuideLine(267,515,"03   三人接力","同一轮三人各出过牌，立刻返还 1 行动点。","标记可跨角色引爆，冰蓝炮圈会追击两次。");
+                GuideLine(831,243,"04   击破","随从强化首领攻击，消灭随从立刻降低伤害。","韧性清零时取消首领本轮动作，获得 20 共鸣。");
+                GuideLine(831,379,"05   终结技","每花 1 行动点得 10 共鸣。满 100 可选一位队员。","点头像或按 Q W E 预览，再按一次确认，不耗行动点。");
+                GuideLine(831,515,"06   合拍","首领半血时，等光环与金圈重合，按空格或点击。","每次命中造成 12 伤害并给全队 6 护盾，失误可继续。");
+                Label(800,621,"选牌后按 F 或点击右侧变奏，切换这张牌的效果。全队每轮共享一次，确认出牌才消耗。",18,Gold,true);
+                Rule(263,649,1074,A(Gold,.56f));
+                Label(800,681,"1 – 5 选牌    /    F 变奏    /    D 牌堆    /    Tab 换目标    /    Enter 出牌    /    右键取消    /    空格结束回合",19,Muted);
+                if(Camp ? hard : b.expert)
+                    Label(800,718,"进阶    ·    每轮首领攻击时对全队额外造成 16 伤害。接力、破韧或护盾拦截可解除。",17,Red,true);
                 Button(BackBox,"返回",true);
             }
             else if(panel==Overlay.Pause)
             {
                 Frame(R(525,145,550,614),Gold);
+                if(run!=null && run.Chain)
+                {
+                    Frame(R(1094,215,455,484),Ice);
+                    Left(1121,254,"三连战路线",24,White,true);
+                    for(int i=0;i<3;i++)
+                        Left(1121,300+i*39,"0"+(i+1)+"     "+Roster.Stages[run.route[i]].name+
+                            (i<run.leg?"    已过关":i==run.leg?"    挑战中":""),19,i==run.leg?Gold:Muted);
+                    Rule(1121,414,390,Ice);
+                    Left(1121,453,"已获强化",21,Ice,true);
+                    int pos=0;
+                    for(int i=0;i<Prize.All.Length;i++)
+                    {
+                        if(!b.Has((Charm)i)) continue;
+                        Prize item=Prize.All[i];
+                        Left(1121,500+pos*92,item.name,19,Hex(item.color),true);
+                        Left(1121,534+pos*92,item.effect,17,White);
+                        pos++;
+                    }
+                    if(pos==0) Left(1121,515,"通过第一战后，挑选一件强化。",18,Muted);
+                }
                 Label(800,215,"暂 停",43,Gold,true,true);
                 Button(MenuBox(0),"继续战斗",true);
                 Button(MenuBox(1),"战斗指南");
@@ -98,10 +85,51 @@ namespace Hanser.Battle
             {
                 Frame(R(526,254,548,370),Gold);
                 Label(800,326,"重新挑战？",36,Gold,true);
-                Label(800,384,"当前进度将结束，重新抽取后续手牌。",20,White);
+                Label(800,384,"重新开始本场，保留本次连战已获得的强化。",20,White);
                 Button(MenuBox(2),"重新挑战",true);
                 Button(MenuBox(3),"继续当前战斗");
             }
+        }
+        void PilesUI()
+        {
+            Frame(R(150,62,1300,771),Gold);
+            Left(208,122,"队伍牌堆",36,White,true);
+            ShowModes(PileModes);
+            Right(1390,122,"手牌 "+b.hand.Count+"     /     抽牌堆 "+b.drawCount+"     /     弃牌堆 "+b.discardCount,21,Gold,true);
+            Rule(207,164,1186,Gold);
+            Left(219,200,"出牌者",18,Muted);
+            Left(451,200,"费用    技能",18,Muted);
+            Left(691,200,inspectVariants?"变奏效果  ·  全队每轮共享一次":"基础效果",18,inspectVariants?Gold:Muted);
+            string[] headers={"手牌","待抽","已弃"};
+            for(int j=0;j<3;j++) Label(1160+94*j,200,headers[j],18,Muted);
+            for(int i=0;i<3;i++)
+            {
+                var card=b.Hero(i);
+                var tone=Tones[i];
+                float y=230+146*i;
+                Soft(R(198,y,1202,134),A(Bases[i],.65f));
+                Stamp(heroes[b.team[i]],R(213,y+12,95,95),b.units[i].Alive?Color.white:Color.gray);
+                Left(319,y+41,card.name,20,White,true);
+                Left(319,y+83,b.units[i].Alive?card.role:"离场",16,tone);
+                for(int k=0;k<3;k++)
+                {
+                    int id=3*i+k;
+                    var c=inspectVariants?Roster.Reprise(b.team[i],k):b.cards[id];
+                    float py=y+26+41*k;
+                    Gem(468,py,15,tone);
+                    Text(Mid(468,py,31,30),c.cost.ToString(),16,Night,TextAnchor.MiddleCenter,true,false);
+                    Left(505,py,c.name,19,tone,true);
+                    Left(689,py,c.description,17,White);
+                    for(int col=0;col<3;col++)
+                    {
+                        int num=b.Copies(id,col);
+                        Label(1160+94*col,py,num==0?"–":num.ToString(),19,num==0?A(Muted,.46f):col==0?Gold:White,true);
+                    }
+                }
+            }
+            Label(800,697,inspectVariants?"变奏仍使用同一张原牌，费用不变。F 切换，确认出牌后消耗次数。":
+                "每种技能各两张。抽空后洗回弃牌，倒下的队员暂时移出牌堆。换牌先抽后弃。",18,Muted);
+            Button(BackBox,"返回战斗   D",true);
         }
         void GuideLine(int x,int y,string title,string a,string detail)
         {
@@ -114,8 +142,8 @@ namespace Hanser.Battle
             Box(Canvas,A(Night,.69f));
             Tex(fadeUp,R(0,0,W,300),A(Hex(0x4e102c),.64f));
             Button(PauseBox,"II",false,false,21);
-            Label(800,101,"II    /    月 蚀",23,Gold,true);
-            Label(800,166,"钟 声 逆 奏",53,White,true,true);
+            Label(800,101,"II    /    首领转阶段",23,Gold,true);
+            Label(800,166,b.Stage.verse,53,White,true,true);
             Label(800,227,"等外圈缩至金环，按空格或点击任意位置    ·    共三拍",24,White);
             int n=0;
             while(n<3 && pageTime>BeatAt(n)+.47f) n++;
@@ -154,23 +182,27 @@ namespace Hanser.Battle
             Dust(.88f);
             alpha=f;
             Dial(V(800,323),268,A(edge,.21f),clock*.049f);
-            Label(800,148,b.won?"星 辰 重 归 轨 迹":"此 刻 钟 声 沉 寂",23,edge,true);
-            Label(800,251,b.won?"挑战成功":"挑战未果",83,White,true,true);
-            Label(800,347,b.won?"失律司钟人已击败    /    蚀月钟庭":"三名队员均已倒下    /    蚀月钟庭",24,edge);
-            Frame(R(319,421,962,137),edge,.84f);
-            string[] labels={"战斗回合","使用卡牌","终结技","击破次数","逆奏命中"};
-            string[] counts={b.round.ToString(),casts.ToString(),finals.ToString(),breaks.ToString(),
-                            b.phase==1?"—":hits+" / 3"};
-            for(int i=0;i<5;i++)
+            bool full=run.Chain && run.Last && b.won;
+            Label(800,148,run.Chain?"三 连 战     /     0"+(run.leg+1)+"   ·   03":b.expert?"进 阶 挑 战":"单 场 挑 战",23,edge,true);
+            Label(800,251,full?"三战全胜":b.won?"挑战成功":"挑战未果",78,White,true);
+            Label(800,347,b.Stage.name+(b.won?" 已击败":"    ·    全队倒下")+"     /     "+b.Stage.arena,24,edge);
+            Frame(R(244,421,1112,137),edge,.84f);
+            string[] labels={"战斗回合","使用卡牌","三人接力","换牌","终结技","击破次数","合拍命中"};
+            string[] counts={b.round.ToString(),casts.ToString(),b.relays.ToString(),exchanged.ToString(),
+                finals.ToString(),breaks.ToString(),b.phase==1?"—":hits+" / 3"};
+            for(int i=0;i<7;i++)
             {
-                Label(416+192*i,468,counts[i],34,White,true);
-                Label(416+192*i,520,labels[i],19,Muted);
-                if(i!=0) Box(R(320+192*i,451,1,78),A(edge,.38f));
+                Label(324+158.5f*i,468,counts[i],34,White,true);
+                Label(324+158.5f*i,520,labels[i],19,Muted);
+                if(i!=0) Box(R(245+158.5f*i,451,1,78),A(edge,.38f));
             }
-            Label(800,606,b.won ? "成功躲开范围攻击  "+avoided+"  次    ·    再次挑战将重新洗牌" :
-                  "引星配合范围攻击可以同时清理时之楔。共鸣满时也能用澜星保护全队。",21,White);
-            Button(RetryBox,"再战一场",true);
-            Button(HomeBox,"返回标题");
+            string summary=full ? "三场合计    "+(run.totalRounds+b.round)+" 回合     /     "+
+                (run.totalRelays+b.relays)+" 次接力     /     "+(run.totalBreaks+breaks)+" 次击破" :
+                RouteContinues?"下一战   ·   "+Roster.Stages[run.route[run.leg+1]].name+"     /     选择强化后满状态出发":
+                !b.won?b.Stage.hint:"全队躲开范围攻击  "+avoided+"  次    ·    再次挑战将重新洗牌";
+            Label(800,606,summary,21,White);
+            Button(RetryBox,RouteContinues?"选择强化  ›":full?"再来三战":run.Chain?"重试本关":"再战一场",true);
+            Button(HomeBox,run.Chain&&!full?"结束连战":"返回选关");
             alpha=1;
         }
     }
