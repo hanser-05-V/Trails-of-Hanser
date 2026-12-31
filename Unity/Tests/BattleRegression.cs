@@ -184,6 +184,58 @@ namespace Hanser.Tests
             Expect(!b.varied && b.energy==4 && b.hand.Count==5,"Stale variation cancelled");
             Deck(b);
         }
+        static void LinkCases()
+        {
+            var b=new BattleModel(encounter:1);
+            int hp=b.units[3].hp, rev=b.Revision, poise=b.poise;
+            b.charge=99;
+            Expect(!b.CanLink && !b.CastLink() && b.charge==99 && b.Revision==rev,"Link meter");
+            b.charge=100;
+            b.units[2].hp=0;
+            Expect(!b.CastLink() && !b.linkUsed && b.charge==100,"Link requires three living heroes");
+            b.units[2].hp=10;
+            var p=b.Plan(0,3);
+            Expect(p!=null && p.useful,"Valid pre-link preview");
+            int add=b.units[4].hp;
+            Expect(b.CanLink && b.LinkDamage==128 && b.CastLink(),"Link ready");
+            Expect(b.charge==0 && b.linkUsed && b.units[3].hp==hp-128 && b.poise==poise-72 &&
+                b.units[4].hp==Math.Max(0,add-50) && b.energy==4 && b.Revision==rev+1,"Link resolution");
+            b.Play(p);
+            Expect(b.energy==4 && b.hand.Count==5,"Link invalidates an old preview");
+            b.charge=100;
+            Expect(!b.CastLink() && b.CanUltimate(0) && b.charge==100,"Once per fight, solos remain");
+            b=new BattleModel();
+            b.charge=100;
+            Expect(!b.CastLink() && b.CanUltimate(2),"Other teams unaffected");
+            b=new BattleModel(team:new[]{7,3,6},encounter:1,charms:Flag(Charm.Star)|Flag(Charm.Encore));
+            b.units[3].mark=1; b.poise=60; b.units[3].hp=285; b.charge=100;
+            b.units[0].hp-=16;
+            Expect(b.LinkDamage==148 && b.CastLink() && b.units[3].hp==137 && b.units[3].mark==0,
+                "Link permutation and marked hit");
+            Expect(b.interlude && b.charge==40 && b.units[0].shield==18 && b.poise==0,"Phase, break, charms");
+            b.ResolveInterlude(3);
+            Expect(!b.interlude && b.units[3].hp==101 && b.linkUsed,"Link to QTE and back");
+            b=new BattleModel(encounter:1);
+            b.units[3].hp=100; b.charge=100;
+            Expect(b.CastLink() && b.won && !b.interlude && !b.CastLink(),"Link finisher");
+            b=new BattleModel(encounter:1);
+            b.charge=100; b.interlude=true;
+            Expect(!b.CastLink() && !b.linkUsed,"No link during QTE");
+            // 从正常洗牌开局复现宣传片中的三回合路线。
+            b=new BattleModel(seed:3,encounter:1);
+            Cast(b,0); Cast(b,3); Cast(b,8); Cast(b,4);
+            b.EndTurn(); Cast(b,6);
+            Expect(b.CanLink,"Link earned by playing cards");
+            b.Ultimate(1);
+            Expect(!b.linkUsed && !b.CanLink,"Solo and link share the meter");
+            Cast(b,4);
+            Expect(b.interlude,"Half health before link");
+            b.ResolveInterlude(3); Cast(b,2); b.EndTurn();
+            Cast(b,3); Cast(b,7); Cast(b,6);
+            Expect(b.round==3 && b.units[3].hp==128 && b.CanLink && b.CastLink() && b.won,
+                "Three-round natural link finish");
+        }
+
         static void Examples()
         {
             var b=new BattleModel();
@@ -284,6 +336,7 @@ namespace Hanser.Tests
         public static string Run(int runsPerTeam)
         {
             Examples();
+            LinkCases();
             Variations();
             SpecialCases();
             var variants=new HashSet<int>();
@@ -396,7 +449,7 @@ namespace Hanser.Tests
             }
             Expect(used.Count==36 && ultimates.Count==12 && intents.Count==10,"Coverage mismatch");
             if(runsPerTeam>=6) Expect(variants.Count==36,"Missing variant");
-            return "PASS  fights="+fights+"  cards="+used.Count+"  ultimates="+ultimates.Count+
+            return "PASS  link=OK  fights="+fights+"  cards="+used.Count+"  ultimates="+ultimates.Count+
                 "  intents="+intents.Count+"  casts="+actions+"  directTargets="+targets+"  empty="+empty+
                 "  variants="+variants.Count+"  variedCasts="+varied;
         }

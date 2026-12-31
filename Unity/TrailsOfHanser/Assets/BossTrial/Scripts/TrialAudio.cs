@@ -5,7 +5,7 @@ namespace Hanser.Battle
     public sealed partial class EclipseTrial
     {
         // 本地实时合成非音乐性反馈。音量、暂停只作用于试玩自身的两个声源。
-        enum Cue { Tick, Pick, Open, Swish, Draw, Hit, Crash, Shield, Spark, Bell, Break, Surf, Glitch, Volley }
+        enum Cue { Tick, Pick, Open, Swish, Draw, Hit, Crash, Shield, Spark, Bell, Break, Surf, Glitch, Volley, Lock, Lift, Finale }
         AudioSource fx, music;
         AudioClip[] cues;
         bool pausedSound;
@@ -15,7 +15,7 @@ namespace Hanser.Battle
             fx.playOnAwake=false;
             fx.spatialBlend=0;
             fx.volume=.52f;
-            cues=new AudioClip[(int)Cue.Volley+1];
+            cues=new AudioClip[(int)Cue.Finale+1];
             for(int i=0;i<cues.Length;i++) cues[i]=Effect((Cue)i);
             AudioClip score=Resources.Load<AudioClip>("Eclipse/score");
             if(!score) return;
@@ -41,6 +41,7 @@ namespace Hanser.Battle
             if(!music) return;
             music.mute=muted;
             bool pause=panel!=Overlay.None;
+            music.volume=Linking?.105f:.18f;
             if(pausedSound==pause) return;
             pausedSound=pause;
             if(pause) music.Pause(); else music.UnPause();
@@ -48,7 +49,8 @@ namespace Hanser.Battle
         AudioClip Effect(Cue id)
         {
             const int sampleRate=24000;
-            float length = id==Cue.Tick ? .048f : id==Cue.Pick ? .14f :
+            float length = id==Cue.Finale?2.26f:id==Cue.Lift?1.66f:id==Cue.Lock?.88f:
+                         id==Cue.Tick ? .048f : id==Cue.Pick ? .14f :
                          id==Cue.Bell || id==Cue.Open || id==Cue.Break ? 1.45f :
                          id==Cue.Crash || id==Cue.Surf ? .83f : .53f;
             var samples=new float[(int)(length*sampleRate)];
@@ -63,6 +65,22 @@ namespace Hanser.Battle
                 low=L(low,white,.065f);
                 switch(id)
                 {
+                    case Cue.Lock:
+                        sample=(low*1.66f+high*.23f)*Mathf.Exp(-t*12)+
+                            .31f*Mathf.Sin(phase*(176-106*t))*Mathf.Exp(-t*7)+
+                            .13f*Mathf.Sin(phase*1395)*Mathf.Exp(-t*4);
+                        break;
+                    case Cue.Lift:
+                        float rise=Mathf.Pow(Mathf.Sin(Mathf.PI*t),1.6f);
+                        sample=(low*1.46f+white*.14f+.115f*Mathf.Sin(phase*(57+122*t*t)))*rise;
+                        break;
+                    case Cue.Finale:
+                        float rumble=phase*46+13*(1-Mathf.Exp(-time*25));
+                        float tail=.66f*Mathf.Exp(-t*4.1f)+.34f*Mathf.Exp(-t*15);
+                        sample=(.52f*Mathf.Sin(rumble)+low*1.65f)*tail+
+                            high*.29f*Mathf.Exp(-t*17)+white*.18f*Mathf.Exp(-Sqr((t-.16f)*12))+
+                            .12f*Mathf.Sin(phase*94)*Mathf.Exp(-t*5);
+                        break;
                     case Cue.Tick:
                     case Cue.Pick:
                         sample=(Mathf.Sin(phase*(id==Cue.Tick ? 1650 : 968))*.45f+high*.32f)

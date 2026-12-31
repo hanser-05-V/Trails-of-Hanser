@@ -141,6 +141,7 @@ namespace Hanser.Battle
                     pose=setup || a.Wind<.39f && a.skill!=0 ? 2 : 1;
                 }
             }
+            if(Linking) pose=LinkPose(a,hero);
             if(type<0 && pose==2) pose=1;
             figures[i].sprite=tideActors[hero,pose];
             height[i]=type==0 ? (pose==1?160:167) : type==2 && pose==1?155:171;

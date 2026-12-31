@@ -236,6 +236,32 @@ namespace Hanser.Battle
             CheckBoss();
         }
 
+        // 星潮齐奏与单人终结技共用一条共鸣槽。阵容认角色，不认出场顺序。
+        public const int LinkPower=128, LinkMark=20, LinkSplash=50, LinkStun=72;
+        public bool linkUsed { get; private set; }
+        public static bool LinkTeam(int[] ids) => ids!=null && ids.Length==3 &&
+            Array.IndexOf(ids,3)>=0 && Array.IndexOf(ids,6)>=0 && Array.IndexOf(ids,7)>=0;
+        public bool CanLink => !linkUsed && LinkTeam(team) && CanUltimate(0) &&
+            units[1].Alive && units[2].Alive;
+        public int LinkDamage => LinkPower+(units[Boss].mark>0?LinkMark:0);
+
+        // 三次起手蓄力，合流帧一次结算。半血转场、击破、死亡都由既有战斗逻辑处理。
+        public bool CastLink()
+        {
+            if(!CanLink) return false;
+            linkUsed=true;
+            Revision++;
+            charge=Has(Charm.Encore)?20:0;
+            int amount=LinkDamage;
+            units[Boss].mark=0;
+            Hit(units[Boss],amount,LinkStun);
+            for(int i=Boss+1;i<units.Length;i++)
+                if(units[i].Alive) Hit(units[i],LinkSplash,0);
+            if(Has(Charm.Star)) Protect(12,18);
+            CheckBoss();
+            return true;
+        }
+
         public bool CanUltimate(int owner)
         {
             return Active && charge >= 100 && owner >= 0 && owner < Boss && units[owner].Alive;

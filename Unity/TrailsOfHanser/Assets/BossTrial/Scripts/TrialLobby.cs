@@ -62,7 +62,8 @@ namespace Hanser.Battle
             {
                 for(int i=0;i<5;i++) if(Over(StageBox(i))) { StageSelect(i); return; }
                 for(int i=0;i<3;i++) if(Over(TitleMember(i))) { OpenSquad(i); return; }
-                if(Over(SquadBox)) OpenSquad(0);
+                if(OfferPractice && Over(PracticeBox)) PracticeLink();
+                else if(Over(SquadBox)) OpenSquad(0);
                 else if(Over(StartBox)) { marathon=false; NewRun(); }
                 else if(Over(ChainBox)) { marathon=true; NewRun(); }
                 else if(Over(HardBox)) { hard=!hard; PlaySound(Cue.Pick); }
@@ -118,7 +119,8 @@ namespace Hanser.Battle
             Left(168,146,"挑战  0"+(chosen+1)+"     /     "+place.arena+"    ·    "+place.gimmick,22,light,true);
             Text(R(74,165,821,90),place.name,72,White,TextAnchor.MiddleLeft,true);
             Left(82,284,place.hint,21,White);
-            Left(82,495,"选牌后按 F 切换变奏，三人每轮共享一次。",18,Gold,true);
+            if(OfferPractice) Button(PracticeBox,"连携演练    L",false,true,19);
+            Left(82,495,OfferPractice?"连携演练以满共鸣开场，不计入通关纪录。":"选牌后按 F 切换变奏，三人每轮共享一次。",18,Gold,true);
             Left(81,344,personalTeam?"自选队伍":"推荐队伍",20,light,true);
             Left(212,344,"点击头像更换同伴",17,Muted);
             for(int i=0;i<3;i++) TeamPortrait(TitleMember(i),i,false);

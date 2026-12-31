@@ -69,6 +69,7 @@ namespace Hanser.Battle
                 adds[stage]=Cell(minions,k);
             }
             SetupTides();
+            SetupLink();
             portraitShade=Pattern(180,176,(x,y)=>S((y+1)*.92f)*(1-S((x+.04f)*1.01f)));
             chinese = Own(Font.CreateDynamicFontFromOSFont(new[] {
                "Microsoft YaHei", "Microsoft YaHei UI", "DengXian", "SimHei",
@@ -245,9 +246,10 @@ namespace Hanser.Battle
             if (page == Page.Title) Title();
             else if(page==Page.Lobby) RosterUI();
             else if(page==Page.Reward) RewardsUI();
+            else if(Linking) LinkSequence(act);
             else
             {
-                WorldEffects();
+                if(!linkPick) WorldEffects();
                 if (page == Page.Fight) BattleUI();
                 if (page == Page.Rhythm) Interlude();
                 if (page == Page.Finish) Results();

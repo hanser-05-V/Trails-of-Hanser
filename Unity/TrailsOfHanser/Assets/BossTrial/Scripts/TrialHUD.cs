@@ -6,6 +6,7 @@ namespace Hanser.Battle
     {
         void BattleUI()
         {
+            if(linkPick) { Head(); LinkPreview(); return; }
             UpdatePortrait();
             if(portraitAlpha>.002f) DrawSelectionArt();
             Tex(fadeUp,R(0,0,W,185),A(Night,.76f));
@@ -33,6 +34,7 @@ namespace Hanser.Battle
             else if(toastTime>0) Ribbon(toast,587,Gold);
             else if(VisibleOwner>=0) CastInfo();
             DrawVariation();
+            if(ShowLinkButton) LinkControl();
         }
         float SmoothShot() => act==null ? 0 : S(act.time/.21f)*(1-S((act.Tail-.41f)/.59f));
         void Head()
@@ -43,7 +45,7 @@ namespace Hanser.Battle
             Dial(V(67,57),39,Gold,clock*.078f,30);
             Label(67,55,b.round.ToString("00"),30,White,true);
             Left(125,39,"第 "+b.round+" 回合",24,White,true);
-            string turn=act!=null && act.move==Move.Clock?"首领行动":run.Chain?"三连战   "+(run.leg+1)+" / 3":b.expert?"进阶挑战":"我方行动";
+            string turn=act!=null && act.move==Move.Clock?"首领行动":run.Chain?"三连战   "+(run.leg+1)+" / 3":rehearsal?"连携演练":b.expert?"进阶挑战":"我方行动";
             Left(125,72,turn,18,act!=null ? Gold : Ice);
             HudControl(PaceBox,isFast?"快放":"常速",isFast);
             HudControl(SoundBox,muted?"静音":"声音",!muted);
@@ -64,6 +66,7 @@ namespace Hanser.Battle
             Bar(poise,b.poise/(float)b.maxPoise,Hex(0xe5af65));
             Right(1135,92,b.poise==0?"失衡  ·  停手":"韧性   "+b.poise+" / "+b.maxPoise,17,Gold,true);
             if(act!=null && (act.move==Move.Clock && act.struck || !lowMotion && SmoothShot()>.2f)) return;
+            if(linkPick) return;
             Intent info=b.Forecast(preview);
             Color tint=info.blocked?Green:!info.Attacks ? (info.kind==4?Green:Gold) : Hex(0xff938c);
             Rect r=R(1242,99,337,89);
@@ -215,7 +218,8 @@ namespace Hanser.Battle
             else if(upper<0)
             {
                 string tip;
-                if(b.charge>=100) tip="终结技就绪     ·     点左下头像释放     /     Q   W   E";
+                if(b.CanLink) tip="L  三人合击     /     Q   W   E  单人终结技";
+                else if(b.charge>=100) tip="终结技就绪     ·     点左下头像释放     /     Q   W   E";
                 else if(b.energy==0) tip="行动点已用尽     ·     空格结束回合";
                 else if(casts==0 && b.round==1) tip=OpeningHint();
                 else if(b.pearls>0) tip="潮珠    ·    下张命中鲸的牌伤害和削韧各 +18，或用非攻击牌获得全队 16 盾";

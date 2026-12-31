@@ -11,7 +11,7 @@ namespace Hanser.Battle
         const string ScenePath = "Assets/Scenes/BattlePrototype.unity";
         enum Page { Title, Lobby, Fight, Rhythm, Finish, Reward }
         enum Overlay { None, Pause, Help, Restart, Piles }
-        enum Move { Skill, Final, Clock, Echo }
+        enum Move { Skill, Final, Clock, Echo, Link }
 
         string FinalName(int i) => b.Hero(i).final.name;
         string FinalHelp(int i) => b.Hero(i).final.description;
@@ -36,7 +36,8 @@ namespace Hanser.Battle
             public Move move;
             public int owner, skill, hand, target, extra;
             public float time, length, strike;
-            public bool struck, broke;
+            public bool struck, broke, still;
+            public int linkCue;
             public Vector2 land, cannon;
             public Intent warning;
             public SkillPlan plan;
@@ -68,7 +69,7 @@ namespace Hanser.Battle
         static Vector2 Pos(Unit u) => new Vector2(u.x, u.z);
         bool Busy => act != null || panel != Overlay.None || page != Page.Fight;
         bool Finished => b.won || b.lost;
-        int FocusCard => finalPick>=0 ? -1 : pick >= 0 ? pick : hover;
+        int FocusCard => linkPick || finalPick>=0 ? -1 : pick >= 0 ? pick : hover;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -105,14 +106,16 @@ namespace Hanser.Battle
             act = null;
             ClearSelection();
         }
-        void NewRun()
+        void NewRun(bool practice=false)
         {
+            rehearsal=practice;
             run=new Journey(chosen,party,marathon,hard,seed);
             seed+=31;
             StartFight();
         }
         void ReturnHome()
         {
+            rehearsal=false;
             run=null;
             SetPage(Page.Title);
             b=new BattleModel(seed,party,chosen,hard);
@@ -129,10 +132,12 @@ namespace Hanser.Battle
             for (int n = 0; n < 3; n++) beats[n] = 0;
             SetPage(Page.Fight);
             SnapBars();
+            if(rehearsal) { b.charge=100; DoLink(); }
             PlaySound(Cue.Open);
         }
         void ClearSelection()
         {
+            linkPick=false;
             finalPick = pick = hover = pressed = aim = pointed = hotHero = -1;
             dragging = swapping = false; freeAim = vary = false; preview = null;
         }
@@ -203,6 +208,14 @@ namespace Hanser.Battle
                     PlaySound(hero==3 ? Cue.Swish : hero==6 ? Cue.Draw : hero==7 ? Cue.Spark :
                         owner==1 ? Cue.Draw : owner==0 ? Cue.Swish : Cue.Spark);
                     break;
+                case Move.Link:
+                    if(!b.CanLink) return;
+                    a.name=LinkName;
+                    a.still=lowMotion;
+                    a.strike=a.still ? 1.48f : LinkHit;
+                    a.length=a.strike+(a.still ? 1.12f : 2.4f);
+                    PlaySound(Cue.Lock);
+                    break;
                 case Move.Final:
                     a.name=FinalName(owner);
                     a.strike = 1.55f; a.length = 2.45f;
@@ -231,6 +244,7 @@ namespace Hanser.Battle
         {
             var a = act;
             a.time += dt;
+            if(a.move==Move.Link && !a.still) LinkSounds(a);
             if (!a.struck && a.time >= a.strike)
             {
                 a.struck = true;
@@ -242,6 +256,7 @@ namespace Hanser.Battle
                         casts++;
                         break;
                     case Move.Final: b.Ultimate(a.owner); finals++; break;
+                    case Move.Link: if(b.CastLink()) finals++; break;
                     case Move.Clock:
                         if (a.warning.Area && a.extra==0 && !a.warning.blocked && !a.atRisk[0] && !a.atRisk[1] && !a.atRisk[2]) avoided++;
                         b.EndTurn();
@@ -252,7 +267,8 @@ namespace Hanser.Battle
                 if (a.broke) breaks++;
                 bool soft=a.skill==7 || a.skill==8 || a.skill==2 ||
                     (a.move==Move.Final && b.Hero(a.owner).final.single+b.Hero(a.owner).final.area==0);
-                if (a.broke || b.won) PlaySound(Cue.Break);
+                if(a.move==Move.Link) PlaySound(Cue.Finale);
+                else if (a.broke || b.won) PlaySound(Cue.Break);
                 else if (a.move == Move.Clock && !a.warning.Attacks) PlaySound(Cue.Spark);
                 else if(a.move==Move.Clock && b.stage==1) PlaySound(Cue.Surf);
                 else if(!soft && (a.move==Move.Skill || a.move==Move.Final) && TideId(b.team[a.owner])>=0)
@@ -263,7 +279,7 @@ namespace Hanser.Battle
             act = null;
             if (Finished)
             {
-                if(b.won && !run.Chain)
+                if(b.won && !run.Chain && !rehearsal)
                 {
                     int difficulty=b.expert?1:0;
                     int score=records[difficulty,b.stage];

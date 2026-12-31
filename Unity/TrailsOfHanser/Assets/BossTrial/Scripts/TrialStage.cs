@@ -124,7 +124,8 @@ namespace Hanser.Battle
                 target=Quaternion.Euler(pitch,0,0)*Vector3.up*.36f;
             }
             if(page==Page.Rhythm) zoom=1.06f;
-            if (a!=null && !lowMotion)
+            if(Linking) LinkCamera(a,ref target,ref pitch,ref yaw);
+            else if (a!=null && !lowMotion)
             {
                 float dolly=S(a.time/.24f)*(1-S((a.Tail-.43f)/.57f));
                 float impact=S((a.Wind-.45f)/.55f);
@@ -154,7 +155,8 @@ namespace Hanser.Battle
             Color tone=wash*(b.phase==2 && !home ? new Color(.94f,.66f,.80f) : new Color(.80f,.84f,.94f));
             if(map!=0) tone=home?Color.white:b.phase==2?new Color(1,.8f,.97f):new Color(1,.97f,1);
             if(a!=null && a.move==Move.Final) tone*=Color.Lerp(Color.white,new Color(.52f,.53f,.72f),1-a.Tail);
-            if(aimValid || finalPick>=0) tone*=new Color(.71f,.75f,.84f);
+            if(Linking) tone*=Color.Lerp(new Color(.34f,.39f,.61f),Color.white,S(a.Tail));
+            if(aimValid || finalPick>=0 || linkPick) tone*=new Color(.71f,.75f,.84f);
             if(home) Place(court,target+normal*12,16.08f,9.045f,tone);
             else Place(court,look-Vector3.up*.01f,16.5f,12.02f,tone,true);
 
@@ -173,6 +175,7 @@ namespace Hanser.Battle
                 float opacity = 1;
                 if (a != null)
                 {
+                    if(Linking && !a.still) LinkMotion(a,i,ref lift,ref opacity);
                     if (a.owner == i && a.move == Move.Skill)
                     {
                         float stride = S((a.Wind-.19f)/.77f);
@@ -223,8 +226,8 @@ namespace Hanser.Battle
                 feet[i]=ScreenPoint(root);
                 bounds[i]=R(pos.x-w*50*zoom,pos.y-size*100*zoom,w*100*zoom,size*100*zoom);
                 centers[i]=bounds[i].center;
-                bool focused = aimValid && (preview.hit[i] || i==caster) || finalPick==i;
-                bool threatened = !home && i<Boss && ForecastDamage(i)>0 && (a==null || !a.struck);
+                bool focused = aimValid && (preview.hit[i] || i==caster) || finalPick==i || linkPick;
+                bool threatened = !home && !Linking && !linkPick && i<Boss && ForecastDamage(i)>0 && (a==null || !a.struck);
                 Color col = Tones[i];
                 Color tint = Color.white;
                 if (aimValid && !focused) tint = new Color(.69f,.73f,.8f,.78f);

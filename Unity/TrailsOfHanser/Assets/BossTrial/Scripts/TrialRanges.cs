@@ -132,7 +132,14 @@ namespace Hanser.Battle
         {
             phantom.enabled=selectedGlow.enabled=false;
             ink.Begin();
-            if(page!=Page.Fight) { ink.Present(); return; }
+            if(page!=Page.Fight || Linking) { ink.Present(); return; }
+            if(linkPick)
+            {
+                for(int i=0;i<6;i++)
+                    if(b.units[i].Alive)
+                        ink.Sector(Pos(b.units[i]),i==Boss?1.63f:1.04f,i<Boss?Tones[i]:Gold,.32f,0,Mathf.PI,true);
+                ink.Present(); return;
+            }
             if(b.phase==2 && b.units[Boss].Alive)
             {
                 var anchor=Pos(b.units[Boss]);

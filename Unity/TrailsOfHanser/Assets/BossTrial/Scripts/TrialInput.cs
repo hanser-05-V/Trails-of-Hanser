@@ -166,7 +166,7 @@ namespace Hanser.Battle
             if(panel==Overlay.Help) panel=beneathHelp;
             else if(panel==Overlay.Restart) panel=Overlay.Pause;
             else if(panel==Overlay.Pause || panel==Overlay.Piles) panel=Overlay.None;
-            else if(pick>=0 || finalPick>=0 || swapping) ClearSelection();
+            else if(linkPick || pick>=0 || finalPick>=0 || swapping) ClearSelection();
             else if(page==Page.Fight || page==Page.Rhythm) panel=Overlay.Pause;
             else if(page==Page.Finish) ReturnHome();
             else if(page==Page.Reward) SetPage(Page.Finish);
@@ -184,6 +184,21 @@ namespace Hanser.Battle
                 if(panel==Overlay.Help) Back(); else Help();
                 return;
             }
+            if(panel==Overlay.None && Linking)
+            {
+                if(Key(KeyCode.Space) || Input.GetMouseButtonDown(0) && Over(SkipLinkBox)) SkipLink();
+                else if(Input.GetMouseButtonDown(0) && Over(PauseBox)) panel=Overlay.Pause;
+                return;
+            }
+            if(panel==Overlay.None && page==Page.Fight && !Busy && !dragging && Key(KeyCode.L))
+            { DoLink(); return; }
+            if(panel==Overlay.None && linkPick && !Busy)
+            {
+                if(Key(KeyCode.Space) || EnterKey()) DoLink();
+                else if(Input.GetMouseButtonDown(0)) PointerDown(mouse);
+                else for(int i=0;i<3;i++) if(Key(UltKeys[i])) { DoFinal(i); return; }
+                return;
+            }
             if(Key(KeyCode.F) && (panel==Overlay.Piles || page==Page.Lobby && panel==Overlay.None))
             { ToggleInspect(); return; }
             if(Key(KeyCode.D))
@@ -198,6 +213,7 @@ namespace Hanser.Battle
                 for(int i=0;i<monsters.Length;i++) if(Key(KeyCode.Alpha1+i)) { StageSelect(i); return; }
                 if(Key(KeyCode.LeftArrow)) StageSelect(chosen-1);
                 if(Key(KeyCode.RightArrow)) StageSelect(chosen+1);
+                if(Key(KeyCode.L) && OfferPractice) { PracticeLink(); return; }
                 if(Key(KeyCode.T)) { OpenSquad(0); return; }
                 if(Key(KeyCode.C)) { marathon=true; NewRun(); return; }
             }
@@ -235,6 +251,7 @@ namespace Hanser.Battle
             else if(page==Page.Finish) AfterBattle();
             else if(page==Page.Reward) TakePrize();
             else if(page==Page.Rhythm) StrikeBeat();
+            else if(linkPick) DoLink();
             else if(finalPick>=0) DoFinal(finalPick);
             else if(pick>=0) PlayCard(pick,aim);
         }
@@ -242,7 +259,7 @@ namespace Hanser.Battle
         {
             if(RouteContinues) { SetPage(Page.Reward); PlaySound(Cue.Open); }
             else if(!b.won && run.Chain) StartFight();
-            else NewRun();
+            else NewRun(rehearsal);
         }
         void OpenPiles()
         {
@@ -284,11 +301,19 @@ namespace Hanser.Battle
                 return;
             }
             if(Over(PauseBox)) { ClearSelection(); panel=Overlay.Pause; return; }
+            if(Linking) { if(Over(SkipLinkBox)) SkipLink(); return; }
             if(page==Page.Rhythm) { StrikeBeat(); return; }
             if(Over(SoundBox)) { ToggleAudio(); return; }
             if(Over(PaceBox)) { isFast=!isFast; return; }
             if(Over(HelpBox)) { Help(); return; }
             if(Busy) return;
+            if(linkPick)
+            {
+                if(Over(LinkGo)) DoLink();
+                else if(Over(LinkBack)) ClearSelection();
+                return;
+            }
+            if(ShowLinkButton && Over(LinkBox)) { DoLink(); return; }
             if(OverVariation(at)) { ToggleVariation(); return; }
             if(Over(EndBox)) { EndRound(); return; }
             if(Over(PileBox) && pick<0 && finalPick<0) { OpenPiles(); return; }
@@ -320,6 +345,7 @@ namespace Hanser.Battle
         void PointerMove(Vector2 at)
         {
             mouse=at;
+            if(linkPick) return;
             int past=hover;
             hover=dragging ? -1 : CardAt(at);
             if(hover>=0 && past!=hover && pick<0) PlaySound(Cue.Tick);
